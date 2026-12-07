@@ -1,0 +1,54 @@
+name: Import Mobile Codex Fork source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: import-mobile-codex-fork
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: true
+      - name: Validate and extract uploaded source archive
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import zipfile
+
+          archive = Path("mobile-codex-0.4.8-fork-final.zip")
+          if not archive.is_file():
+              raise SystemExit("Upload mobile-codex-0.4.8-fork-final.zip to the repository root first.")
+          with zipfile.ZipFile(archive) as z:
+              names = z.namelist()
+              if not names or any(PurePosixPath(n).is_absolute() or ".." in PurePosixPath(n).parts for n in names):
+                  raise SystemExit("Archive contains an invalid path.")
+              if any(not n.startswith("mobile-codex-fork/") for n in names):
+                  raise SystemExit("Unexpected archive root; expected mobile-codex-fork/.")
+              forbidden = [n for n in names if Path(n).name.lower() in {".env", ".env.local", "id_rsa"} or n.lower().endswith((".jks", ".keystore", ".p12", ".pfx"))]
+              if forbidden:
+                  raise SystemExit("Refusing to import credentials or signing material: " + ", ".join(forbidden[:10]))
+              gradle = z.read("mobile-codex-fork/app/build.gradle").decode("utf-8")
+              if "applicationId 'dev.mobilecodex.fork'" not in gradle:
+                  raise SystemExit("Fork applicationId verification failed.")
+              z.extractall("/tmp/mobile-codex-fork-import")
+          PY
+      - name: Import source into repository root
+        run: |
+          set -euo pipefail
+          cp -a /tmp/mobile-codex-fork-import/mobile-codex-fork/. .
+          rm -f mobile-codex-0.4.8-fork-final.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to import."
+            exit 0
+          fi
+          git commit -m "Import Mobile Codex Fork source"
+          git push origin HEAD:main
