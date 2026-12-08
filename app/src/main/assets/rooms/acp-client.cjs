@@ -7,8 +7,10 @@ const CLIENT_INFO = Object.freeze({ name: 'mobile-codex', title: 'Mobile Codex',
 function textFromUpdate(update) {
   if (!update || typeof update !== 'object') return '';
   const content = update.content;
-  if (content?.type === 'text' && typeof content.text === 'string') return content.text;
   if (update.sessionUpdate === 'agent_message_chunk' && content?.type === 'text') return content.text || '';
+  if (update.sessionUpdate === 'agent_message' && Array.isArray(content)) {
+    return content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('');
+  }
   return '';
 }
 
@@ -70,8 +72,13 @@ class AcpClient {
   async resumeSession(sessionId, { cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
     await this.initialize();
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('ACP session ID is required');
-    if (this.capabilities.session?.resume == null) throw new Error('ACP agent does not advertise session resume');
-    const result = await this.transport.request('session/resume', { sessionId, cwd, mcpServers });
+    let method = 'session/resume';
+    if (this.protocolVersion === 1) {
+      if (this.capabilities.sessionCapabilities?.resume) method = 'session/resume';
+      else if (this.capabilities.loadSession === true) method = 'session/load';
+      else throw new Error('ACP agent does not advertise session resume or load');
+    } else if (!this.capabilities.session) throw new Error('ACP agent does not advertise session support');
+    const result = await this.transport.request(method, { sessionId, cwd, mcpServers });
     this.sessionId = sessionId;
     this.onEvent({ kind: 'session', id: sessionId });
     return result;
@@ -138,7 +145,7 @@ class AcpClient {
     const update = params.update || {};
     const text = textFromUpdate(update);
     if (text) this.onEvent({ kind: 'delta', text });
-    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update' || update.sessionUpdate === 'tool_call_content_chunk') {
       this.onEvent({ kind: 'status', status: 'working', tool: update });
     }
     if (update.sessionUpdate === 'agent_thought_chunk') {
@@ -151,7 +158,13 @@ class AcpClient {
       if (this.turn) {
         this.turn.idle = true;
         this.turn.stopReason = update.stopReason || '';
-        if (this.turn.accepted) this._finishTurn();
+        this.turn.error = update.error || null;
+        if (this.turn.accepted) {
+          if (update.stopReason === 'error') {
+            const detail = update.error?.message || update.error?.data?.message || 'ACP agent reported a turn failure';
+            this._finishTurn(new Error(detail));
+          } else this._finishTurn();
+        }
       }
     }
   }
