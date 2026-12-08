@@ -28,6 +28,7 @@ public class AppUpdatesTest {
         byte[] bytes={1,2,3,4};StringBuilder hash=new StringBuilder();for(byte b:MessageDigest.getInstance("SHA-256").digest(bytes))hash.append(String.format("%02x",b&255));
         File dir=new File(context.getCacheDir(),"app-updates");dir.mkdirs();apk=new File(dir,hash+".apk");Files.write(apk.toPath(),bytes);
         candidate=obj("versionName","0.1.12-alpha","size",bytes.length,"sha256",hash.toString(),"repository","nokryong/mobile-codex");
+        context.getSharedPreferences("app-updates",0).edit().putString("repository","nokryong/mobile-codex").commit();
         updates=new AppUpdates(context,s->{});set("candidate",candidate);set("ready",true);Shadows.shadowOf(context.getPackageManager()).setPackageArchiveInfo(apk.getAbsolutePath(),archive("010203"));
     }
     @After public void cleanup(){updates.shutdown();}
