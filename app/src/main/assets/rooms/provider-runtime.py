@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shutil
 import subprocess
 import sys
 import time
@@ -36,7 +37,7 @@ def write_json(file, value):
 def environment(provider):
     home = Path('/root/mobile-codex') / provider
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    env = {**os.environ, 'HOME': str(home), 'PATH': str(home / '.local/bin') + ':/usr/local/bin:/usr/bin:/bin',
+    env = {**os.environ, 'HOME': str(home), 'PATH': str(home / '.opencode/bin') + ':' + str(home / '.local/bin') + ':/usr/local/bin:/usr/bin:/bin',
            'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'NO_COLOR': '1'}
     # Ask the CLI for its documented manual browser flow; no authentication
     # credentials are fabricated or copied from a desktop account.
@@ -326,17 +327,59 @@ def download_installer(url, installer, env):
         installer.unlink(missing_ok=True)
         raise ValueError('설치 파일 내용 또는 크기가 올바르지 않습니다.')
 
+def opencode_probe(binary, env):
+    if not Path(binary).is_file():
+        return {'state': 'missing', 'auth': 'signed_out', 'reason': 'OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', 'models': []}
+    code, version, error = capture([binary, '--version'], env, timeout=30)
+    if code or interrupted(code):
+        return {'state': 'unverified', 'auth': 'unknown', 'reason': SLOW_REASON, 'models': []}
+    auth_code, auth_text, auth_error = capture([binary, 'auth', 'list', '--format', 'json'], env, timeout=30)
+    model_code, model_text, model_error = capture([binary, 'models'], env, timeout=45)
+    if interrupted(auth_code) or interrupted(model_code) or NETWORK_FAILURE.search(auth_error + model_error):
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150], 'reason': SLOW_REASON, 'models': []}
+    if auth_code != 0 or model_code != 0:
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'Status akun atau daftar model OpenCode tidak dapat diperiksa.', 'models': []}
+    try:
+        auth_data = json.loads(auth_text)
+        if isinstance(auth_data, dict):
+            auth_rows = auth_data.get('auth') or auth_data.get('providers') or auth_data.get('accounts') or []
+        else:
+            auth_rows = auth_data
+        authenticated = isinstance(auth_rows, (list, dict)) and len(auth_rows) > 0
+    except (ValueError, TypeError):
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'Format status akun OpenCode tidak dikenali; tidak menganggap akun sudah login.', 'models': []}
+    models = []
+    for line in model_text.splitlines():
+        candidate = line.strip().split()[0] if line.strip() else ''
+        if '/' in candidate and SAFE.fullmatch(candidate):
+            models.append({'id': candidate, 'label': candidate, 'efforts': []})
+        if len(models) >= 200:
+            break
+    if not authenticated:
+        return {'state': 'login_required', 'auth': 'signed_out', 'version': version.strip()[:150],
+                'reason': 'Hubungkan provider atau akun melalui login OpenCode.', 'models': models}
+    if not models:
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'OpenCode belum menampilkan model yang dapat dipilih.', 'models': []}
+    return {'state': 'ready', 'auth': 'signed_in', 'version': version.strip()[:150],
+            'models': models, 'transport': 'app-linux', 'reason': ''}
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('provider', choices=['claude', 'agy'])
-    parser.add_argument('action', choices=['probe', 'install', 'login', 'run'])
+    parser.add_argument('provider', choices=['claude', 'agy', 'opencode'])
+    parser.add_argument('action', choices=['probe', 'install', 'login', 'run', 'acp'])
     args = parser.parse_args()
     env = environment(args.provider)
-    binary = str(Path(env['HOME']) / '.local/bin' / ('claude' if args.provider == 'claude' else 'agy'))
+    binary = (shutil.which('opencode', path=env['PATH']) if args.provider == 'opencode'
+              else str(Path(env['HOME']) / '.local/bin' / ('claude' if args.provider == 'claude' else 'agy')))
     if args.action == 'probe':
-        emit(kind='probe', **probe(args.provider, binary, env))
+        emit(kind='probe', **(opencode_probe(binary, env) if args.provider == 'opencode' else probe(args.provider, binary, env)))
     elif args.action == 'install':
-        url = 'https://claude.ai/install.sh' if args.provider == 'claude' else 'https://antigravity.google/cli/install.sh'
+        url = ('https://opencode.ai/v2/install' if args.provider == 'opencode' else
+               'https://claude.ai/install.sh' if args.provider == 'claude' else 'https://antigravity.google/cli/install.sh')
         installer = Path('/workspace/official-install.sh')
         download_installer(url, installer, env)
         # The agy shell bootstrapper accepts --dir/--help only; its native
@@ -347,9 +390,18 @@ def main():
         if not Path(binary).is_file():
             emit(kind='runtime-error', message='CLI 설치를 눌러 앱 내부 Linux에 설치해 주세요.')
             sys.exit(1)
+        # OpenCode uses its documented terminal auth picker. No credential files are read or copied.
+        if args.provider == 'opencode':
+            sys.exit(terminal([binary, 'auth', 'login'], env))
         # agy has no login command: after signing in it stays open as an agent, so the
         # user ends it with the app's finish button. Never run a second agy alongside it.
         sys.exit(terminal([binary, 'auth', 'login'] if args.provider == 'claude' else [binary], env, onboarding=args.provider == 'agy'))
+    elif args.action == 'acp':
+        if args.provider != 'opencode' or not Path(binary).is_file():
+            emit(kind='runtime-error', message='OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.')
+            sys.exit(1)
+        # ACP owns stdout/stdin. OpenCode private logs are routed to stderr by --print-logs.
+        os.execve(binary, [binary, '--print-logs', 'acp'], env)
     else:
         if not Path(binary).is_file():
             emit(kind='runtime-error', message='CLI 설치를 눌러 앱 내부 Linux에 설치해 주세요.')
