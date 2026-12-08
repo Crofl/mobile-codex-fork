@@ -15,12 +15,19 @@ Status: implementation plan, not a claim that every provider is already availabl
 | Priority | Provider path | Why it expands choice | Multi-account approach | Current state |
 |---|---|---|---|---|
 | P0 | Codex / ChatGPT | Existing integration | Existing isolated profile snapshots; capacity raised to 100 | Capacity change committed; tests running |
-| P1 | OpenCode via ACP | One adapter can expose many model vendors and local/OpenAI-compatible endpoints | OpenCode has saved-account management; isolate each selected account/home when hosted by the app | Candidate; no app adapter yet |
+| P1 | OpenCode V2 via ACP | One adapter can expose many model vendors and local/OpenAI-compatible endpoints | V2 supports multiple saved accounts per provider with explicit list/switch/rename/logout; one selected account is active at a time | Candidate; pin and test V2 CLI on ARM64 before enabling. Do not silently fall back to V1, whose account behavior differs |
 | P1 | Antigravity CLI | Existing Gemini agent path | Separate per-account Gemini homes and explicit user-selected sign-in; no account pool or automatic rotation | Existing single-account adapter; multi-account not implemented |
 | P1 | GitHub Copilot CLI | Official CLI with limited Free allowance | Separate provider home per saved sign-in; enforce Free quota and never enable paid overage | Adapter and mobile permission bridge not implemented |
 | P2 | Qwen Code | Supports Qwen subscription, ModelStudio, third-party and custom providers | Per-account .qwen home/config | Candidate; no app adapter |
 | P2 | Mistral Vibe | Official coding CLI and ACP path; Free plan has limited coding sessions | Per-account Vibe config/home | Candidate; plan limitations must be shown |
 | P2 | Generic OpenAI-compatible endpoint | Opens Groq, OpenRouter, DeepSeek, Cerebras, Together, local servers and other compatible endpoints | Multiple named endpoint/key profiles, each isolated and manually selected | Candidate; no app adapter |
+
+## OpenCode implementation constraints
+
+- Target the documented OpenCode V2 CLI, not the older V1 package. The current V2 provider CLI documents saved accounts per provider and explicit account activation through `auth list`, `auth switch`, and `auth logout`.
+- Use the official `opencode acp` child process as the integration boundary. ACP uses newline-delimited JSON-RPC over stdin/stdout and can reuse OpenCode's configured provider credentials. The host must implement session lifecycle, prompt/tool updates, cancellation and permission-gated Mobile MCP tools.
+- Before exposing the provider, verify the pinned V2 release installs and executes on Android's ARM64 Linux guest, model discovery works, account switching persists, and no provider credential or workspace path leaks through ACP events/logs.
+- Never enable the third-party automatic account-rotation plugin. Use only OpenCode's explicit account selection.
 
 ## Multi-account architecture
 
