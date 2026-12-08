@@ -119,7 +119,7 @@ class AcpClient {
     }
   }
 
-  async prompt(text, { signal } = {}) {
+  async prompt(text, { signal, images = [] } = {}) {
     if (!this.initialized || !this.sessionId) throw new Error('ACP session is not ready');
     if (typeof text !== 'string' || !text.trim()) throw new Error('ACP prompt is empty');
     if (this.turn) throw new Error('ACP session already has an active turn');
@@ -134,7 +134,7 @@ class AcpClient {
     try {
       const response = await this.transport.request('session/prompt', {
         sessionId: this.sessionId,
-        prompt: [{ type: 'text', text }],
+        prompt: [{ type: 'text', text }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
       });
       if (this.protocolVersion === 1) {
         turn.stopReason = response?.stopReason || '';
@@ -155,6 +155,15 @@ class AcpClient {
       this._finishTurn(error);
     }
     return completed;
+  }
+
+  async setConfigOption(configId, value) {
+    if (!this.sessionId || typeof configId !== 'string' || !configId || typeof value !== 'string' || !value) {
+      throw new TypeError('ACP session config option is invalid');
+    }
+    return this.transport.request('session/set_config_option', {
+      sessionId: this.sessionId, configId, value,
+    });
   }
 
   async cancel() {
