@@ -20,7 +20,7 @@ function buildOpenCodeAcpLaunch(binary, { login = false, printLogs = false } = {
 
 function buildOpenCodeMobileMcpServer({ python = '/usr/bin/python3', script = '/workspace/mobile-mcp.py', config = '/workspace/run.json' } = {}) {
   for (const [label, value] of [['Python executable', python], ['MCP relay script', script], ['private config', config]]) {
-    if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\\0')) {
+    if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\0')) {
       throw new TypeError('OpenCode ' + label + ' must be an absolute path');
     }
   }
