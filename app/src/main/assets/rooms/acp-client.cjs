@@ -68,7 +68,7 @@ class AcpClient {
   async resumeSession(sessionId, { cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
     await this.initialize();
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('ACP session ID is required');
-    if (this.capabilities.session?.resume == null) throw new Error('ACP agent does not advertise session resume');
+    if (!this.capabilities.session) throw new Error('ACP agent does not advertise session support');
     const result = await this.transport.request('session/resume', { sessionId, cwd, mcpServers });
     this.sessionId = sessionId;
     this.onEvent({ kind: 'session', id: sessionId });
@@ -121,7 +121,7 @@ class AcpClient {
     const update = params.update || {};
     const text = textFromUpdate(update);
     if (text) this.onEvent({ kind: 'delta', text });
-    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+    if (update.sessionUpdate === 'tool_call_update' || update.sessionUpdate === 'tool_call_content_chunk') {
       this.onEvent({ kind: 'status', status: 'working', tool: update });
     }
     if (update.sessionUpdate === 'agent_thought_chunk') {
@@ -134,7 +134,12 @@ class AcpClient {
       if (this.turn) {
         this.turn.idle = true;
         this.turn.stopReason = update.stopReason || '';
-        if (this.turn.accepted) this._finishTurn();
+        if (this.turn.accepted) {
+          if (update.stopReason === 'error') {
+            const detail = update.error?.message || update.error?.data?.message || 'ACP agent reported a turn failure';
+            this._finishTurn(new Error(detail));
+          } else this._finishTurn();
+        }
       }
     }
   }
