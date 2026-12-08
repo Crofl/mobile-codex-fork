@@ -2213,6 +2213,15 @@
     const status = node('p', statusText, 'muted account-action-status' + (accountActionStatus.error || state.authError ? ' error' : ''));
     status.id = 'accounts-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = !statusText; target.append(status);
     const profiles = Array.isArray(state.accounts) ? state.accounts : [];
+    const title = $('accounts-title');
+    if (title) title.textContent = 'Codex · ChatGPT (' + profiles.length + '/100)';
+    const add = $('account-add');
+    if (add) {
+      add.disabled = profiles.length >= 100;
+      add.setAttribute('aria-label', profiles.length >= 100
+        ? t('Maksimal 100 profil Codex tersimpan')
+        : t('ChatGPT 계정 추가'));
+    }
     for (const profile of profiles) {
       const row = node('div', null, 'account-profile' + (profile.active ? ' active' : ''));
       const mark = node('span', profile.active ? '✓' : (profile.email || 'C').charAt(0).toUpperCase(), 'account-profile-mark');
