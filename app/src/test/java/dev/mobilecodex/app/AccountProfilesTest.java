@@ -47,19 +47,19 @@ public class AccountProfilesTest {
         assertEquals(1, profiles.list().length());
     }
 
-    @Test public void enforcesMaximumOfSevenDistinctChatGptProfiles() throws Exception {
+    @Test public void supportsUpToOneHundredDistinctCodexProfiles() throws Exception {
         AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
-        for (int i = 1; i <= 7; i++) {
+        for (int i = 1; i <= 100; i++) {
             writeAuth("user" + i + "@example.test", "subject-" + i, "workspace-" + i, "secret-" + i);
             profiles.saveCurrent(new JSONObject().put("email", "user" + i + "@example.test"));
         }
-        assertEquals(7, profiles.list().length());
-        writeAuth("user8@example.test", "subject-8", "workspace-8", "secret-8");
+        assertEquals(100, profiles.list().length());
+        writeAuth("user101@example.test", "subject-101", "workspace-101", "secret-101");
         try {
-            profiles.saveCurrent(new JSONObject().put("email", "user8@example.test"));
-            fail("eighth distinct profile must be rejected");
+            profiles.saveCurrent(new JSONObject().put("email", "user101@example.test"));
+            fail("101st distinct profile must be rejected");
         } catch (java.io.IOException expected) {
-            assertTrue(expected.getMessage().contains("7"));
+            assertTrue(expected.getMessage().contains("100"));
         }
         assertEquals(7, profiles.list().length());
     }
