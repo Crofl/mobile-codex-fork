@@ -25,7 +25,25 @@ jobs:
     # Allow slow cold-runner apt downloads plus the complete browser matrix.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Checkout SHA-256 repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            REF="refs/pull/$PR_NUMBER/merge"
+          else
+            REF="refs/heads/$GITHUB_REF_NAME"
+          fi
+          git fetch --no-tags --depth=1 origin "+$REF:refs/remotes/origin/checkout"
+          git checkout --detach refs/remotes/origin/checkout
+          test "$(git rev-parse --show-object-format)" = "sha256"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       # UI_REUSE_START
       - name: Verify reusable UI checks
         id: reuse
@@ -88,7 +106,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Checkout SHA-256 repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            REF="refs/pull/$PR_NUMBER/merge"
+          else
+            REF="refs/heads/$GITHUB_REF_NAME"
+          fi
+          git fetch --no-tags --depth=1 origin "+$REF:refs/remotes/origin/checkout"
+          git checkout --detach refs/remotes/origin/checkout
+          test "$(git rev-parse --show-object-format)" = "sha256"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Require the dedicated fork signing key for release builds
         if: ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.apk_only) && env.HAS_FORK_SIGNING == 'true') || env.PRIVATE_TEST_PR == 'true'
         env:
