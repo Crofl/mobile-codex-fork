@@ -97,11 +97,12 @@ test('ACP v2 idle error state rejects an accepted turn',async()=>{
 });
 
 test('OpenCode V2 ACP endpoint is pinned to ACP v1 and waits for prompt completion',async()=>{
-  const events=[],h=harness({protocolVersion:1,onEvent:event=>events.push(event)});
+  const events=[],h=harness({protocolVersion:1,clientCapabilities:{auth:{terminal:true}},onEvent:event=>events.push(event)});
   const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(h.requests[0].params.protocolVersion,1);
   assert.ok(h.requests[0].params.clientInfo);
   assert.ok(h.requests[0].params.clientCapabilities);
+  assert.deepEqual(h.requests[0].params.clientCapabilities,{auth:{terminal:true}});
   assert.equal(Object.hasOwn(h.requests[0].params,'capabilities'),false);
   h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{close:true}},authMethods:[]});
   await init;
