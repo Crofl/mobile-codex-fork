@@ -359,7 +359,8 @@ def opencode_probe(binary, env):
     try:
         auth_data = json.loads(auth_text)
         if isinstance(auth_data, dict):
-            auth_rows = auth_data.get('auth') or auth_data.get('providers') or auth_data.get('accounts') or []
+            auth_rows = (auth_data.get('auth') or auth_data.get('providers') or auth_data.get('accounts')
+                         or ([auth_data] if 'provider' in auth_data else auth_data))
         else:
             auth_rows = auth_data
         authenticated = isinstance(auth_rows, (list, dict)) and len(auth_rows) > 0
