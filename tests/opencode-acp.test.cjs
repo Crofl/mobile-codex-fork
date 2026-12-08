@@ -64,7 +64,7 @@ test('OpenCode session/new receives the exact permission-gated Mobile MCP stdio 
   const child = childProcess();
   const requests = [];
   child.stdin.on('data', chunk => {
-    for (const line of chunk.toString().split('\\n')) {
+    for (const line of chunk.toString().split('\n')) {
       if (!line.trim()) continue;
       const request = JSON.parse(line);
       requests.push(request);
@@ -78,7 +78,7 @@ test('OpenCode session/new receives the exact permission-gated Mobile MCP stdio 
   const respond = (method, result) => {
     const request = requests.findLast(item => item.method === method);
     assert.ok(request, 'missing ' + method);
-    child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\\n');
+    child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
   };
   const initialized = client.initialize();
   await new Promise(resolve => setImmediate(resolve));
