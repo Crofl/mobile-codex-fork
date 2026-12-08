@@ -143,7 +143,7 @@ class AcpClient {
       const response = await this.transport.request('session/prompt', {
         sessionId: this.sessionId,
         prompt: [{ type: 'text', text }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
-      });
+      }, { timeoutMs: 600000 });
       if (this.protocolVersion === 1) {
         turn.stopReason = response?.stopReason || '';
         turn.accepted = true;
