@@ -45,7 +45,7 @@ class OpenCodeProvider extends CliProvider {
         if (idle) await this.end(idle);
       }
       session = {
-        key, signature, turn: null, nativeAutoReview: false,
+        key, signature, turn: null, context: input, nativeAutoReview: false,
         token: randomBytes(32).toString('hex'), server: null, child: null, client: null,
       };
       session.server = http.createServer((req, res) => this.mcp(session, req, res));
@@ -94,6 +94,7 @@ class OpenCodeProvider extends CliProvider {
       throw new Error('발언이 중지되었습니다.');
     }
 
+    session.context = input;
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (error, value) => {
