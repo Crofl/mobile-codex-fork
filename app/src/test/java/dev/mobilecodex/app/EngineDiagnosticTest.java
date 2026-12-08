@@ -64,7 +64,10 @@ public class EngineDiagnosticTest {
         }).get(5, TimeUnit.SECONDS);
     }
     private JSONObject loginPreview(int index, String stage, String kind) throws Exception {
-        var reports = new ErrorReports(RuntimeEnvironment.getApplication());
+        var reports = new ErrorReports(RuntimeEnvironment.getApplication(), Executors.newSingleThreadExecutor(), new ErrorReports.Transport() {
+            @Override public JSONObject post(String route, JSONObject body) { return obj(); }
+            @Override public void cancel() { }
+        });
         reports.capture(diagnostics.get(index));
         JSONObject payload = reports.preview().getJSONObject("payload");
         assertEquals(3, payload.getInt("schema"));
