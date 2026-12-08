@@ -18,6 +18,20 @@ function buildOpenCodeAcpLaunch(binary, { login = false, printLogs = false } = {
   return Object.freeze({ command: binary, args: Object.freeze(args) });
 }
 
+function buildOpenCodeMobileMcpServer({ python = '/usr/bin/python3', script = '/workspace/mobile-mcp.py', config = '/workspace/run.json' } = {}) {
+  for (const [label, value] of [['Python executable', python], ['MCP relay script', script], ['private config', config]]) {
+    if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\\0')) {
+      throw new TypeError('OpenCode ' + label + ' must be an absolute path');
+    }
+  }
+  return Object.freeze({
+    name: 'mobile',
+    command: python,
+    args: Object.freeze([script, config]),
+    env: Object.freeze([]),
+  });
+}
+
 function createOpenCodeAcpClient(child, options = {}) {
   const cwd = options.cwd || '/workspace';
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || cwd.includes('\0')) {
@@ -34,5 +48,6 @@ function createOpenCodeAcpClient(child, options = {}) {
 module.exports = {
   OPEN_CODE_CLIENT_CAPABILITIES,
   buildOpenCodeAcpLaunch,
+  buildOpenCodeMobileMcpServer,
   createOpenCodeAcpClient,
 };
