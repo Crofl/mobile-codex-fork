@@ -54,7 +54,7 @@ test('ACP permission requests are answered using only a selected advertised opti
   const h=harness({onPermission:async()=> 'allow-once'});
   const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
   const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s2'});await created;
-  h.child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:77,method:'session/request_permission',params:{sessionId:'s2',options:[{optionId:'allow-once',name:'Allow once',kind:'allow_once'}]}})+'\\n');
+  h.child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:77,method:'session/request_permission',params:{sessionId:'s2',options:[{optionId:'allow-once',name:'Allow once',kind:'allow_once'}]}})+'\n');
   await new Promise(resolve=>setImmediate(resolve));
   const response=h.requests.findLast(item=>item.id!==undefined&&item.method===undefined);
   assert.equal(response.result.optionId,'allow-once');

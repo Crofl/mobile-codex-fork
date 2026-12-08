@@ -7,8 +7,10 @@ const CLIENT_INFO = Object.freeze({ name: 'mobile-codex', title: 'Mobile Codex',
 function textFromUpdate(update) {
   if (!update || typeof update !== 'object') return '';
   const content = update.content;
-  if (content?.type === 'text' && typeof content.text === 'string') return content.text;
   if (update.sessionUpdate === 'agent_message_chunk' && content?.type === 'text') return content.text || '';
+  if (update.sessionUpdate === 'agent_message' && Array.isArray(content)) {
+    return content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('');
+  }
   return '';
 }
 
