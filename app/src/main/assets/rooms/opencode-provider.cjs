@@ -114,10 +114,7 @@ class OpenCodeProvider extends CliProvider {
           resolve(value);
         }
       };
-      const cancel = () => {
-        session.client.cancel().catch(() => {});
-        finish(new Error('발언이 중지되었습니다.'));
-      };
+      const cancel = () => finish(new Error('발언이 중지되었습니다.'));
       const timer = setTimeout(() => finish(new Error('OpenCode response timed out after 10 minutes.')), 600000);
       session.turn = {
         ...input,
