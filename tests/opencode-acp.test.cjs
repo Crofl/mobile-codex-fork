@@ -59,3 +59,43 @@ test('OpenCode ACP v1 receives only the app-owned permission-gated Mobile MCP re
   assert.throws(() => buildOpenCodeMobileMcpServer({ config: '../run.json' }), /absolute path/);
   assert.throws(() => buildOpenCodeMobileMcpServer({ config: '/workspace/run\0.json' }), /absolute path/);
 });
+
+test('OpenCode session/new receives the exact permission-gated Mobile MCP stdio relay', async () => {
+  const child = childProcess();
+  const requests = [];
+  child.stdin.on('data', chunk => {
+    for (const line of chunk.toString().split('\\n')) {
+      if (!line.trim()) continue;
+      const request = JSON.parse(line);
+      requests.push(request);
+    }
+  });
+  const client = createOpenCodeAcpClient(child, {
+    cwd: '/workspace/project',
+    mcpServers: [buildOpenCodeMobileMcpServer()],
+  });
+  client.transport.requestTimeoutMs = 2000;
+  const respond = (method, result) => {
+    const request = requests.findLast(item => item.method === method);
+    assert.ok(request, 'missing ' + method);
+    child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\\n');
+  };
+  const initialized = client.initialize();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests[0].params.protocolVersion, 1);
+  respond('initialize', { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { close: true } }, authMethods: [] });
+  await initialized;
+  const created = client.createSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const sessionRequest = requests.find(item => item.method === 'session/new');
+  assert.deepEqual(sessionRequest.params.mcpServers, [{
+    name: 'mobile',
+    command: '/usr/bin/python3',
+    args: ['/workspace/mobile-mcp.py', '/workspace/run.json'],
+    env: [],
+  }]);
+  respond('session/new', { sessionId: 'opencode-session' });
+  await created;
+  assert.equal(client.sessionId, 'opencode-session');
+  await client.dispose();
+});
