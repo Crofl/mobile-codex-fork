@@ -57,5 +57,5 @@ test('OpenCode ACP v1 receives only the app-owned permission-gated Mobile MCP re
   });
   assert.throws(() => buildOpenCodeMobileMcpServer({ script: 'mobile-mcp.py' }), /absolute path/);
   assert.throws(() => buildOpenCodeMobileMcpServer({ config: '../run.json' }), /absolute path/);
-  assert.throws(() => buildOpenCodeMobileMcpServer({ config: '/workspace/run\\0.json' }), /absolute path/);
+  assert.throws(() => buildOpenCodeMobileMcpServer({ config: '/workspace/run\0.json' }), /absolute path/);
 });
