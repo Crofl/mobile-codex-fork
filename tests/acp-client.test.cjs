@@ -94,3 +94,21 @@ test('ACP v2 idle error state rejects an accepted turn',async()=>{
   await assert.rejects(pending,/agent failed/);
   await h.client.dispose();
 });
+
+test('ACP v1 initializes with v1 client metadata and waits for prompt completion response',async()=>{
+  const events=[],h=harness({protocolVersion:1,onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests[0].params.protocolVersion,1);
+  assert.ok(h.requests[0].params.clientInfo);
+  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{close:true}},authMethods:[]});
+  await init;
+  const created=h.client.createSession({cwd:'/workspace/opencode'});
+  await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'v1-session'});await created;
+  const pending=h.client.prompt('hello v1');await new Promise(resolve=>setImmediate(resolve));
+  h.notify('session/update',{sessionId:'v1-session',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'V1 reply'}}});
+  h.respond('session/prompt',{stopReason:'end_turn'});
+  const result=await pending;
+  assert.equal(result.stopReason,'end_turn');
+  assert.ok(events.some(event=>event.kind==='delta'&&event.text==='V1 reply'));
+  await h.client.dispose();
+});

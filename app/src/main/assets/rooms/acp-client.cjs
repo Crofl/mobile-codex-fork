@@ -1,7 +1,7 @@
 'use strict';
 const { AcpTransport } = require('./acp-transport.cjs');
 
-const ACP_VERSION = 2;
+const ACP_VERSION = 1;
 const CLIENT_INFO = Object.freeze({ name: 'mobile-codex', title: 'Mobile Codex', version: '0.1.0' });
 
 function textFromUpdate(update) {
@@ -17,7 +17,7 @@ function textFromUpdate(update) {
  * the Android host must supply a permission-gated MCP bridge before a provider is enabled.
  */
 class AcpClient {
-  constructor(child, { onEvent, onPermission, onError, cwd, mcpServers = [], info = CLIENT_INFO } = {}) {
+  constructor(child, { onEvent, onPermission, onError, cwd, mcpServers = [], info = CLIENT_INFO, protocolVersion = ACP_VERSION } = {}) {
     this.child = child;
     this.onEvent = typeof onEvent === 'function' ? onEvent : () => {};
     this.onPermission = typeof onPermission === 'function' ? onPermission : async () => null;
@@ -25,6 +25,8 @@ class AcpClient {
     this.cwd = cwd || '/workspace';
     this.mcpServers = Array.isArray(mcpServers) ? mcpServers : [];
     this.info = info;
+    if (![1, 2].includes(protocolVersion)) throw new TypeError('Unsupported ACP protocol version');
+    this.protocolVersion = protocolVersion;
     this.transport = new AcpTransport(child, {
       onNotification: (method, params) => this._notification(method, params),
       onRequest: (method, params, id) => this._request(method, params, id),
@@ -40,15 +42,15 @@ class AcpClient {
 
   async initialize() {
     if (this.initialized) return this.capabilities;
-    const result = await this.transport.request('initialize', {
-      protocolVersion: ACP_VERSION,
-      capabilities: {},
-      info: this.info,
-    });
-    if (!result || result.protocolVersion !== ACP_VERSION) {
-      throw new Error('ACP agent did not negotiate protocol version 2');
+    const params = this.protocolVersion === 2
+      ? { protocolVersion: 2, capabilities: {}, info: this.info }
+      : { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: this.info.name, version: this.info.version } };
+    const result = await this.transport.request('initialize', params);
+    if (!result || result.protocolVersion !== this.protocolVersion) {
+      throw new Error('ACP agent did not negotiate protocol version ' + this.protocolVersion);
     }
-    this.capabilities = result.capabilities || {};
+    this.capabilities = this.protocolVersion === 2 ? (result.capabilities || {}) : (result.agentCapabilities || {});
+    this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
     this.initialized = true;
     return this.capabilities;
   }
@@ -88,18 +90,24 @@ class AcpClient {
       signal.addEventListener('abort', turn.abort, { once: true });
     }
     try {
-      const inserted = await this.transport.request('session/prompt', {
+      const response = await this.transport.request('session/prompt', {
         sessionId: this.sessionId,
         prompt: [{ type: 'text', text }],
       });
-      if (typeof inserted?.messageId !== 'string' || !inserted.messageId) throw new Error('ACP agent did not acknowledge the inserted user message');
-      turn.messageId = inserted.messageId;
-      turn.accepted = true;
-      this.onEvent({ kind: 'status', status: 'working' });
-      // Some implementations can emit the idle state before the prompt response.
-      if (turn.idle) {
-        if (turn.stopReason === 'error') throw new Error(turn.error?.message || turn.error?.data?.message || 'ACP agent reported a turn failure');
+      if (this.protocolVersion === 1) {
+        turn.stopReason = response?.stopReason || '';
+        turn.accepted = true;
         this._finishTurn();
+      } else {
+        if (typeof response?.messageId !== 'string' || !response.messageId) throw new Error('ACP agent did not acknowledge the inserted user message');
+        turn.messageId = response.messageId;
+        turn.accepted = true;
+        this.onEvent({ kind: 'status', status: 'working' });
+        // Some implementations can emit the idle state before the prompt response.
+        if (turn.idle) {
+          if (turn.stopReason === 'error') throw new Error(turn.error?.message || turn.error?.data?.message || 'ACP agent reported a turn failure');
+          this._finishTurn();
+        }
       }
     } catch (error) {
       this._finishTurn(error);
@@ -115,6 +123,10 @@ class AcpClient {
 
   async closeSession() {
     if (!this.sessionId || !this.initialized) return;
+    if (this.protocolVersion === 1 && !this.capabilities.sessionCapabilities?.close) {
+      this.sessionId = '';
+      return;
+    }
     const id = this.sessionId;
     this.sessionId = '';
     try { await this.transport.request('session/close', { sessionId: id }, { timeoutMs: 10000 }); }
