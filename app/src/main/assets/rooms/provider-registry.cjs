@@ -38,6 +38,15 @@ const PROVIDERS = Object.freeze([
     note: 'Shipped in 0.4.8. Multi-account use is blocked until the Google terms are verified.',
   }),
   Object.freeze({
+    id: 'opencode', displayName: 'OpenCode', adapter: 'acp', executable: 'opencode',
+    status: 'experimental', enabledByDefault: false, legacy: false,
+    profiles: Object.freeze({ max: 1, supported: false }),
+    capabilities: Object.freeze({ modelListing: true, resume: true, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask', 'allow-all']) }),
+    docs: 'https://opencode.ai/docs/cli/acp/', verifiedFreeOn: null,
+    note: 'ACP adapter implemented but opt-in only until the official ARM64 CLI is verified inside Android PRoot and the mobile permission bridge passes device acceptance.',
+  }),
+  Object.freeze({
     id: 'copilot', displayName: 'GitHub Copilot', adapter: null, executable: 'copilot',
     status: 'verified-free', enabledByDefault: false, legacy: false,
     profiles: Object.freeze({ max: 1, supported: false }),
