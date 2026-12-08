@@ -58,11 +58,11 @@ test('malformed JSON and oversized frames close the connection and reject pendin
   assert.equal(huge.transport.closed, true);
 });
 
-test('exit rejects every outstanding request and reports the failure once', async () => {
+test('close rejects every outstanding request and reports the failure once', async () => {
   const errors = [], h = harness({ onError: error => errors.push(error) });
   const first = h.transport.request('initialize');
   const second = h.transport.request('session/new');
-  h.child.emit('exit', 1, null);
+  h.child.emit('close', 1, null);
   await assert.rejects(first, /exited/);
   await assert.rejects(second, /exited/);
   assert.equal(errors.length, 1);
