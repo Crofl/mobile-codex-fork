@@ -51,3 +51,18 @@ OpenBot's architecture documents separate Gemini homes per account and explicitl
 - Logs, events, diagnostics and UI payloads never contain tokens, API keys or raw auth files.
 - Restart and interrupted-login recovery restore the previously selected account.
 - Providers without an implemented adapter remain hidden or clearly marked unavailable; never advertise a planned provider as usable.
+
+## OpenCode V2 protocol boundary
+
+**OpenCode V2 is the product/CLI major version; it does not mean ACP protocol version 2.** OpenCode's documented ACP endpoint speaks ACP protocol version 1 over newline-delimited JSON-RPC on stdio. The OpenCode adapter must therefore construct `AcpClient` with `protocolVersion: 1` explicitly. Do not rely on the generic client's current default or attempt ACP v2 negotiation with OpenCode.
+
+Required OpenCode V2 integration sequence:
+
+1. Install a pinned, official OpenCode V2 ARM64 build inside the app-owned Linux guest; verify the binary, libc compatibility, and checksum before exposing installation as complete.
+2. Run the official `opencode auth login` flow in the app terminal. Account listing and switching must use only the documented `opencode auth list`, `opencode auth switch`, and `opencode auth logout` commands.
+3. Launch the official `opencode acp` process with stdin/stdout reserved for ACP JSON-RPC and stderr captured separately. Never merge stderr into the protocol stream.
+4. Negotiate ACP v1, create sessions with an absolute workspace cwd, and route session updates, prompt completion, cancellation, and session/load replay according to the v1 capability response.
+5. Keep Mobile MCP unavailable until its ACP integration has been proven to preserve the existing Android workspace lease, per-tool approval, read-only mode, and write-slot rules. Do not expose raw filesystem or shell tools as a shortcut.
+6. Add mock-process tests and an ARM64 PRoot smoke test for install, auth, model discovery, prompt, cancellation, process shutdown, and credential/log redaction before registering an app adapter.
+
+The current ACP client is only a protocol foundation. It does not yet launch OpenCode, provide its login terminal, or bridge Mobile MCP permissions. OpenCode remains unavailable in the app until those layers and device-level runtime checks pass.
