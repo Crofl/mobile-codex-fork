@@ -99,3 +99,64 @@ test('OpenCode session/new receives the exact permission-gated Mobile MCP stdio 
   assert.equal(client.sessionId, 'opencode-session');
   await client.dispose();
 });
+
+
+test('OpenCode ACP client can set the selected model after creating a session', async () => {
+  const child = childProcess();
+  const requests = [];
+  child.stdin.on('data', chunk => {
+    for (const line of chunk.toString().split('\n')) if (line.trim()) requests.push(JSON.parse(line));
+  });
+  const client = createOpenCodeAcpClient(child, { cwd: '/workspace/project' });
+  client.transport.requestTimeoutMs = 2000;
+  const respond = (method, result) => {
+    const request = requests.findLast(item => item.method === method);
+    assert.ok(request, 'missing ' + method);
+    child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
+  };
+  const initialized = client.initialize();
+  await new Promise(resolve => setImmediate(resolve));
+  respond('initialize', { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { close: true, resume: true } }, authMethods: [] });
+  await initialized;
+  const created = client.createSession();
+  await new Promise(resolve => setImmediate(resolve));
+  respond('session/new', { sessionId: 'ses_mobile', configOptions: [{ id: 'model', options: [{ value: 'anthropic/claude-sonnet-4-5' }] }] });
+  await created;
+  const selected = client.setConfigOption('model', 'anthropic/claude-sonnet-4-5');
+  await new Promise(resolve => setImmediate(resolve));
+  const request = requests.find(item => item.method === 'session/set_config_option');
+  assert.deepEqual(request.params, { sessionId: 'ses_mobile', configId: 'model', value: 'anthropic/claude-sonnet-4-5' });
+  respond('session/set_config_option', {});
+  await selected;
+  await client.dispose();
+});
+
+test('OpenCode ACP prompt forwards validated image blocks as native ACP content', async () => {
+  const child = childProcess();
+  const requests = [];
+  child.stdin.on('data', chunk => {
+    for (const line of chunk.toString().split('\n')) if (line.trim()) requests.push(JSON.parse(line));
+  });
+  const client = createOpenCodeAcpClient(child, { cwd: '/workspace/project' });
+  client.transport.requestTimeoutMs = 2000;
+  const initialized = client.initialize();
+  await new Promise(resolve => setImmediate(resolve));
+  const init = requests.find(item => item.method === 'initialize');
+  child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: init.id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }) + '\n');
+  await initialized;
+  const created = client.createSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const create = requests.find(item => item.method === 'session/new');
+  child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: create.id, result: { sessionId: 'ses_image' } }) + '\n');
+  await created;
+  const prompt = client.prompt('Describe this', { images: [{ mime: 'image/png', data: 'aW1n' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  const request = requests.find(item => item.method === 'session/prompt');
+  assert.deepEqual(request.params.prompt, [
+    { type: 'text', text: 'Describe this' },
+    { type: 'image', mimeType: 'image/png', data: 'aW1n' },
+  ]);
+  child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { stopReason: 'end_turn' } }) + '\n');
+  await prompt;
+  await client.dispose();
+});
