@@ -15,7 +15,7 @@ function textFromUpdate(update) {
 }
 
 /**
- * ACP v2 client lifecycle. It deliberately does not launch a process or expose workspace tools:
+ * ACP client lifecycle. It deliberately does not launch a process or expose workspace tools:
  * the Android host must supply a permission-gated MCP bridge before a provider is enabled.
  */
 class AcpClient {
