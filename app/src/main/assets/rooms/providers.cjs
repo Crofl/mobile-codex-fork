@@ -246,10 +246,16 @@ class CliProvider {
           else throw new Error('현재 메시지에 열 수 있는 이미지가 없습니다.');
           res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));return;
         }
-        if(!turn||turn.signal.aborted)throw new Error('발언이 종료되었습니다.');
-        const {room,member}=turn;
-        if(p.action==='list')result=await this.host('tools',{roomId:room.id,runId:room.runId,mode:room.mode});
-        else {
+        if(p.action==='list') {
+          // ACP clients may initialize MCP servers during session/new, before the first prompt.
+          // OpenCode supplies this scoped context; tool calls still require an active turn below.
+          const context=turn||s.context;
+          if(!context||context.signal?.aborted)throw new Error('발언이 종료되었습니다.');
+          const {room}=context;
+          result=await this.host('tools',{roomId:room.id,runId:room.runId,mode:room.mode});
+        } else {
+          if(!turn||turn.signal.aborted)throw new Error('발언이 종료되었습니다.');
+          const {room,member}=turn;
           // Mode and approval rules live in permission-gate.cjs; approval is asked only for mutating tools.
           const gate=checkToolCall({roomMode:room.mode,approvalMode:member.approvalMode||'ask',providerId:this.id,nativeAutoReview:s.nativeAutoReview,toolName:p.name});
           if(!gate.ok)throw new Error(gate.message);
