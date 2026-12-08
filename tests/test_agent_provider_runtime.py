@@ -319,6 +319,14 @@ if __name__ == '__main__':
             self.assertIn('/root/mobile-codex/opencode', env['HOME'])
             self.assertIn('.opencode/bin', env['PATH'])
             self.assertEqual(env['BROWSER'], '/workspace/open-browser')
+            self.assertIn('XDG_CONFIG_HOME', env)
+            with patch.object(runtime, 'write_json') as write:
+                config = runtime.configure_opencode(env)
+            policy = write.call_args.args[1]['permissions']
+            self.assertEqual(policy, [
+                {'action': '*', 'resource': '*', 'effect': 'deny'},
+                {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
+            ])
 
     def test_opencode_probe_requires_structured_auth_and_lists_models(self):
         outputs = [
@@ -339,5 +347,3 @@ if __name__ == '__main__':
         self.assertEqual(result['state'], 'unverified')
         self.assertEqual(result['auth'], 'unknown')
 
-    def test_opencode_auth_login_is_terminal_flow_and_acp_action_is_separate(self):
-        self.assertIn('opencode', ['claude', 'agy', 'opencode'])
