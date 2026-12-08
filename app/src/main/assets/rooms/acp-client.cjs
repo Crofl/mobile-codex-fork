@@ -122,6 +122,14 @@ class AcpClient {
   async prompt(text, { signal, images = [] } = {}) {
     if (!this.initialized || !this.sessionId) throw new Error('ACP session is not ready');
     if (typeof text !== 'string' || !text.trim()) throw new Error('ACP prompt is empty');
+    if (!Array.isArray(images) || images.length > 6 || images.some(image =>
+      !['image/png', 'image/jpeg', 'image/webp'].includes(image?.mime) ||
+      typeof image.data !== 'string' || !image.data || image.data.length % 4 || /[^A-Za-z0-9+/=]/.test(image.data))) {
+      throw new TypeError('ACP image attachments are invalid');
+    }
+    if (images.reduce((total, image) => total + image.data.length, 0) > 1024 * 1024 + 24) {
+      throw new RangeError('ACP image attachments exceed the size limit');
+    }
     if (this.turn) throw new Error('ACP session already has an active turn');
     if (signal?.aborted) throw new Error('ACP turn was cancelled');
     const turn = { resolve: null, reject: null, accepted: false, idle: false, settled: false, signal, abort: null };
