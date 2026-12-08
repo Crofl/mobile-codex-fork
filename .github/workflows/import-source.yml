@@ -9,14 +9,23 @@ concurrency:
 jobs:
   import:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          # Always check out the branch tip, not the event's possibly stale commit SHA.
-          ref: refs/heads/main
-          persist-credentials: true
+      - name: Initialize SHA-256 Git checkout
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          git checkout -B main refs/remotes/origin/main
+          FORMAT="$(git rev-parse --show-object-format)"
+          echo "Repository object format: $FORMAT"
+          test "$FORMAT" = "sha256"
       - name: Validate and extract uploaded source archive
         run: |
           python3 - <<'PY'
@@ -41,6 +50,8 @@ jobs:
               z.extractall("/tmp/mobile-codex-fork-import")
           PY
       - name: Import source into repository root
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           cp -a /tmp/mobile-codex-fork-import/mobile-codex-fork/. .
@@ -53,4 +64,4 @@ jobs:
             exit 0
           fi
           git commit -m "Import Mobile Codex Fork source"
-          git push origin HEAD:main
+          git push origin HEAD:refs/heads/main
