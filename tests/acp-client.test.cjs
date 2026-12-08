@@ -137,3 +137,34 @@ test('ACP v1 session/load accepts replay updates before its response',async()=>{
   assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Replay'));
   await h.client.dispose();
 });
+
+test('ACP v2 client renegotiates v1 capabilities when an OpenCode or Antigravity agent selects v1',async()=>{
+  const h=harness();
+  const init=h.client.initialize();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests[0].params.protocolVersion,2);
+  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true},authMethods:[]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests.at(-1).method,'initialize');
+  assert.equal(h.requests.at(-1).params.protocolVersion,1);
+  assert.ok(h.requests.at(-1).params.clientInfo);
+  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{close:true}},authMethods:[]});
+  await init;
+  assert.equal(h.client.protocolVersion,1);
+  assert.equal(h.client.capabilities.loadSession,true);
+  await h.client.dispose();
+});
+
+test('ACP v2 client retries v1 when agent explicitly reports supported versions',async()=>{
+  const h=harness();
+  const init=h.client.initialize();
+  await new Promise(resolve=>setImmediate(resolve));
+  const first=h.requests[0];
+  h.child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:first.id,error:{code:-32022,message:'Unsupported protocol version',data:{requested:2,supported:[1]}}})+'\\n');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests.at(-1).params.protocolVersion,1);
+  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true},authMethods:[]});
+  await init;
+  assert.equal(h.client.protocolVersion,1);
+  await h.client.dispose();
+});

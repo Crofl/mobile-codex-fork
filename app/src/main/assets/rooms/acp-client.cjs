@@ -1,7 +1,7 @@
 'use strict';
 const { AcpTransport } = require('./acp-transport.cjs');
 
-const ACP_VERSION = 1;
+const ACP_VERSION = 2;
 const CLIENT_INFO = Object.freeze({ name: 'mobile-codex', title: 'Mobile Codex', version: '0.1.0' });
 
 function textFromUpdate(update) {
@@ -44,15 +44,34 @@ class AcpClient {
     this.permissionQueue = Promise.resolve();
   }
 
-  async initialize() {
-    if (this.initialized) return this.capabilities;
-    const params = this.protocolVersion === 2
+  _initializeParams(version) {
+    return version === 2
       ? { protocolVersion: 2, capabilities: {}, info: this.info }
       : { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: this.info.name, version: this.info.version } };
-    const result = await this.transport.request('initialize', params);
-    if (!result || result.protocolVersion !== this.protocolVersion) {
-      throw new Error('ACP agent did not negotiate protocol version ' + this.protocolVersion);
+  }
+
+  async initialize() {
+    if (this.initialized) return this.capabilities;
+    const requested = this.protocolVersion;
+    let result;
+    try {
+      result = await this.transport.request('initialize', this._initializeParams(requested));
+    } catch (error) {
+      // A v2-only endpoint may explicitly report the supported versions. Retry v1
+      // on the same still-uninitialized JSON-RPC connection when it is advertised.
+      if (requested !== 2 || error?.code !== -32022 || !error?.data?.supported?.includes(1)) throw error;
+      result = await this.transport.request('initialize', this._initializeParams(1));
     }
+
+    if (result?.protocolVersion === 1 && requested === 2) {
+      // Legacy agents can select v1 in response to a v2 request. Re-initialize
+      // before any session method so v1-only client capabilities are negotiated.
+      result = await this.transport.request('initialize', this._initializeParams(1));
+    }
+    if (!result || ![1, 2].includes(result.protocolVersion) || result.protocolVersion > requested) {
+      throw new Error('ACP agent negotiated an unsupported protocol version');
+    }
+    this.protocolVersion = result.protocolVersion;
     this.capabilities = this.protocolVersion === 2 ? (result.capabilities || {}) : (result.agentCapabilities || {});
     this.authMethods = Array.isArray(result.authMethods) ? result.authMethods : [];
     this.initialized = true;
