@@ -13,7 +13,7 @@ function childProcess() {
   return child;
 }
 
-test('OpenCode V2 launches its ACP v1 endpoint with protocol logs isolated on stderr', () => {
+test('OpenCode V2 builds ACP v1 launch arguments and optional protocol logging', () => {
   assert.deepEqual(buildOpenCodeAcpLaunch('/app/bin/opencode'), {
     command: '/app/bin/opencode', args: ['acp'],
   });
