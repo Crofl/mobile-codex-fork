@@ -124,7 +124,7 @@ class AcpClient {
     if (typeof text !== 'string' || !text.trim()) throw new Error('ACP prompt is empty');
     if (!Array.isArray(images) || images.length > 6 || images.some(image =>
       !['image/png', 'image/jpeg', 'image/webp'].includes(image?.mime) ||
-      typeof image.data !== 'string' || !image.data || image.data.length % 4 || /[^A-Za-z0-9+/=]/.test(image.data))) {
+      typeof image.data !== 'string' || !image.data || image.data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data))) {
       throw new TypeError('ACP image attachments are invalid');
     }
     if (images.reduce((total, image) => total + image.data.length, 0) > 1024 * 1024 + 24) {
