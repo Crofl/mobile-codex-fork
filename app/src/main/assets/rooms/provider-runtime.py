@@ -39,6 +39,11 @@ def environment(provider):
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     env = {**os.environ, 'HOME': str(home), 'PATH': str(home / '.opencode/bin') + ':' + str(home / '.local/bin') + ':/usr/local/bin:/usr/bin:/bin',
            'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'NO_COLOR': '1'}
+    if provider == 'opencode':
+        config_home = home / '.config'
+        env.update({'XDG_CONFIG_HOME': str(config_home), 'XDG_DATA_HOME': str(home / '.local/share'),
+                    'XDG_STATE_HOME': str(home / '.local/state'), 'XDG_CACHE_HOME': str(home / '.cache')})
+        configure_opencode(env)
     # Ask the CLI for its documented manual browser flow; no authentication
     # credentials are fabricated or copied from a desktop account.
     env['BROWSER'] = '/workspace/open-browser'
@@ -46,6 +51,17 @@ def environment(provider):
     Path('/workspace/open-browser').write_text('#!/bin/sh\nprintf "\\n%s\\n" "$1"\n', encoding='utf-8')
     Path('/workspace/open-browser').chmod(0o700)
     return env
+
+def configure_opencode(env):
+    # Deny every native OpenCode tool. Only the app-owned mobile MCP namespace is exposed;
+    # its server repeats the Android room lease, read/write mode, and approval checks.
+    config = Path(env['XDG_CONFIG_HOME']) / 'opencode/opencode.json'
+    write_json(config, {'permissions': [
+        {'action': '*', 'resource': '*', 'effect': 'deny'},
+        {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
+    ]})
+    return config
+
 
 def capture(argv, env, timeout=20):
     try:
@@ -328,7 +344,7 @@ def download_installer(url, installer, env):
         raise ValueError('설치 파일 내용 또는 크기가 올바르지 않습니다.')
 
 def opencode_probe(binary, env):
-    if not Path(binary).is_file():
+    if not binary or not Path(binary).is_file():
         return {'state': 'missing', 'auth': 'signed_out', 'reason': 'OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', 'models': []}
     code, version, error = capture([binary, '--version'], env, timeout=30)
     if code or interrupted(code):
