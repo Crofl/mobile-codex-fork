@@ -309,9 +309,6 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         self.assertEqual([row['remainingPercent'] for row in signed_in['usage']], [60.0])
         self.assertEqual(signed_out['usage'], [])
 
-if __name__ == '__main__':
-    unittest.main()
-
     def test_opencode_runtime_uses_an_isolated_home_and_official_cli_path(self):
         with tempfile.TemporaryDirectory() as root, patch.object(runtime.Path, 'mkdir'), patch.object(runtime, 'write_json') as write:
             env = runtime.environment('opencode')
@@ -343,6 +340,7 @@ if __name__ == '__main__':
             result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
         self.assertEqual(result['state'], 'unverified')
         self.assertEqual(result['auth'], 'unknown')
+
 
 
 
