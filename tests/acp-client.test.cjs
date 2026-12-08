@@ -1,0 +1,74 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {PassThrough}=require('node:stream');
+const {AcpClient}=require('../app/src/main/assets/rooms/acp-client.cjs');
+
+function harness(options={}) {
+  const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();
+  const requests=[];
+  child.stdin.on('data',chunk=>{for(const line of chunk.toString().trim().split('\n'))if(line)requests.push(JSON.parse(line));});
+  const client=new AcpClient(child,options);
+  const respond=(method,result)=>{const request=requests.findLast(item=>item.method===method);assert.ok(request,'missing '+method);child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:request.id,result})+'\n');};
+  const notify=(method,params)=>child.stdout.write(JSON.stringify({jsonrpc:'2.0',method,params})+'\n');
+  return {child,requests,client,respond,notify};
+}
+
+test('ACP v2 initializes and creates a session with absolute cwd',async()=>{
+  const h=harness();
+  const init=h.client.initialize();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests[0].method,'initialize');
+  assert.equal(h.requests[0].params.protocolVersion,2);
+  h.respond('initialize',{protocolVersion:2,capabilities:{session:{resume:{}}}});
+  await init;
+  const created=h.client.createSession({cwd:'/workspace/project'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(h.requests.at(-1).params,{cwd:'/workspace/project',mcpServers:[]});
+  h.respond('session/new',{sessionId:'session-1'});
+  await created;
+  assert.equal(h.client.sessionId,'session-1');
+  await h.client.dispose();
+});
+
+test('ACP prompt streams text and resolves only after accepted prompt and idle state',async()=>{
+  const events=[],h=harness({onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s1'});await created;
+  const pending=h.client.prompt('hello');await new Promise(resolve=>setImmediate(resolve));
+  const request=h.requests.findLast(item=>item.method==='session/prompt');
+  h.notify('session/update',{sessionId:'s1',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Hi'}}});
+  h.notify('session/update',{sessionId:'s1',update:{sessionUpdate:'state_update',state:'idle',stopReason:'end_turn'}});
+  let settled=false;pending.then(()=>settled=true);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(settled,false);
+  h.respond('session/prompt',{});
+  const result=await pending;
+  assert.equal(result.sessionId,'s1');assert.equal(result.stopReason,'end_turn');
+  assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Hi'));
+  assert.ok(request);
+  await h.client.dispose();
+});
+
+test('ACP permission requests are answered using only a selected advertised option',async()=>{
+  const h=harness({onPermission:async()=> 'allow-once'});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s2'});await created;
+  h.notify('session/request_permission',{sessionId:'s2',options:[{optionId:'allow-once',name:'Allow once',kind:'allow_once'}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  const response=h.requests.findLast(item=>item.id!==undefined&&item.method===undefined);
+  assert.equal(response.result.optionId,'allow-once');
+  await h.client.dispose();
+});
+
+test('ACP cancellation sends session/cancel and stale session updates are ignored',async()=>{
+  const events=[],h=harness({onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s3'});await created;
+  const abort=new AbortController(),pending=h.client.prompt('work',{signal:abort.signal});await new Promise(resolve=>setImmediate(resolve));h.respond('session/prompt',{});
+  abort.abort();await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(h.requests.some(item=>item.method==='session/cancel'));
+  h.notify('session/update',{sessionId:'old',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'ignored'}}});
+  assert.equal(events.some(event=>event.text==='ignored'),false);
+  await h.client.dispose();
+});

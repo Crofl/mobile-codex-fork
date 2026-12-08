@@ -1,0 +1,184 @@
+'use strict';
+const { AcpTransport } = require('./acp-transport.cjs');
+
+const ACP_VERSION = 2;
+const CLIENT_INFO = Object.freeze({ name: 'mobile-codex', title: 'Mobile Codex', version: '0.1.0' });
+
+function textFromUpdate(update) {
+  if (!update || typeof update !== 'object') return '';
+  const content = update.content;
+  if (content?.type === 'text' && typeof content.text === 'string') return content.text;
+  if (update.sessionUpdate === 'agent_message_chunk' && content?.type === 'text') return content.text || '';
+  return '';
+}
+
+/**
+ * ACP v2 client lifecycle. It deliberately does not launch a process or expose workspace tools:
+ * the Android host must supply a permission-gated MCP bridge before a provider is enabled.
+ */
+class AcpClient {
+  constructor(child, { onEvent, onPermission, onError, cwd, mcpServers = [], info = CLIENT_INFO } = {}) {
+    this.child = child;
+    this.onEvent = typeof onEvent === 'function' ? onEvent : () => {};
+    this.onPermission = typeof onPermission === 'function' ? onPermission : async () => null;
+    this.onError = typeof onError === 'function' ? onError : () => {};
+    this.cwd = cwd || '/workspace';
+    this.mcpServers = Array.isArray(mcpServers) ? mcpServers : [];
+    this.info = info;
+    this.transport = new AcpTransport(child, {
+      onNotification: (method, params) => this._notification(method, params),
+      onRequest: (method, params, id) => this._request(method, params, id),
+      onError: error => { this._failTurn(error); this.onError(error); },
+    });
+    this.initialized = false;
+    this.closed = false;
+    this.capabilities = {};
+    this.sessionId = '';
+    this.turn = null;
+    this.permissionQueue = Promise.resolve();
+  }
+
+  async initialize() {
+    if (this.initialized) return this.capabilities;
+    const result = await this.transport.request('initialize', {
+      protocolVersion: ACP_VERSION,
+      capabilities: {},
+      info: this.info,
+    });
+    if (!result || result.protocolVersion !== ACP_VERSION) {
+      throw new Error('ACP agent did not negotiate protocol version 2');
+    }
+    this.capabilities = result.capabilities || {};
+    this.initialized = true;
+    return this.capabilities;
+  }
+
+  async createSession({ cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
+    await this.initialize();
+    if (this.sessionId) throw new Error('ACP session already exists');
+    if (typeof cwd !== 'string' || !cwd.startsWith('/')) throw new Error('ACP working directory must be absolute');
+    if (!Array.isArray(mcpServers)) throw new TypeError('ACP MCP server list must be an array');
+    const result = await this.transport.request('session/new', { cwd, mcpServers });
+    if (typeof result?.sessionId !== 'string' || !result.sessionId) throw new Error('ACP agent returned no session ID');
+    this.sessionId = result.sessionId;
+    this.onEvent({ kind: 'session', id: this.sessionId });
+    return result;
+  }
+
+  async resumeSession(sessionId, { cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
+    await this.initialize();
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('ACP session ID is required');
+    if (this.capabilities.session?.resume == null) throw new Error('ACP agent does not advertise session resume');
+    const result = await this.transport.request('session/resume', { sessionId, cwd, mcpServers });
+    this.sessionId = sessionId;
+    this.onEvent({ kind: 'session', id: sessionId });
+    return result;
+  }
+
+  async prompt(text, { signal } = {}) {
+    if (!this.initialized || !this.sessionId) throw new Error('ACP session is not ready');
+    if (typeof text !== 'string' || !text.trim()) throw new Error('ACP prompt is empty');
+    if (this.turn) throw new Error('ACP session already has an active turn');
+    if (signal?.aborted) throw new Error('ACP turn was cancelled');
+    const turn = { resolve: null, reject: null, accepted: false, idle: false, settled: false, signal, abort: null };
+    const completed = new Promise((resolve, reject) => { turn.resolve = resolve; turn.reject = reject; });
+    this.turn = turn;
+    if (signal) {
+      turn.abort = () => this.cancel().catch(error => this._failTurn(error));
+      signal.addEventListener('abort', turn.abort, { once: true });
+    }
+    try {
+      await this.transport.request('session/prompt', {
+        sessionId: this.sessionId,
+        prompt: [{ type: 'text', text }],
+      });
+      turn.accepted = true;
+      this.onEvent({ kind: 'status', status: 'working' });
+      // Some implementations can emit the idle state before the prompt response.
+      if (turn.idle) this._finishTurn();
+    } catch (error) {
+      this._finishTurn(error);
+    }
+    return completed;
+  }
+
+  async cancel() {
+    if (!this.sessionId || !this.turn) return { ok: true };
+    this.transport.notify('session/cancel', { sessionId: this.sessionId });
+    return { ok: true };
+  }
+
+  async closeSession() {
+    if (!this.sessionId || !this.initialized) return;
+    const id = this.sessionId;
+    this.sessionId = '';
+    try { await this.transport.request('session/close', { sessionId: id }, { timeoutMs: 10000 }); }
+    catch (error) { this.onError(error); }
+  }
+
+  _notification(method, params) {
+    if (method !== 'session/update' || params?.sessionId !== this.sessionId) return;
+    const update = params.update || {};
+    const text = textFromUpdate(update);
+    if (text) this.onEvent({ kind: 'delta', text });
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+      this.onEvent({ kind: 'status', status: 'working', tool: update });
+    }
+    if (update.sessionUpdate === 'agent_thought_chunk') {
+      this.onEvent({ kind: 'status', status: 'thinking' });
+    }
+    if (update.sessionUpdate === 'current_mode_update' || update.sessionUpdate === 'config_option_update') {
+      this.onEvent({ kind: 'status', status: 'working' });
+    }
+    if (update.sessionUpdate === 'state_update' && update.state === 'idle') {
+      if (this.turn) {
+        this.turn.idle = true;
+        this.turn.stopReason = update.stopReason || '';
+        if (this.turn.accepted) this._finishTurn();
+      }
+    }
+  }
+
+  async _request(method, params) {
+    if (method !== 'session/request_permission') throw Object.assign(new Error('Unsupported ACP client method: ' + method), { code: -32601 });
+    if (params?.sessionId !== this.sessionId || !Array.isArray(params?.options)) {
+      throw Object.assign(new Error('Invalid ACP permission request'), { code: -32602 });
+    }
+    // Serialize permission UI so Android never receives overlapping dialogs for one agent.
+    const task = this.permissionQueue.then(async () => {
+      const selected = await this.onPermission({
+        sessionId: params.sessionId,
+        toolCall: params.toolCall,
+        options: params.options.map(option => ({ optionId: option.optionId, name: option.name, kind: option.kind })),
+      });
+      if (selected && params.options.some(option => option.optionId === selected)) {
+        return { outcome: 'selected', optionId: selected };
+      }
+      return { outcome: 'cancelled' };
+    });
+    this.permissionQueue = task.catch(() => {});
+    return task;
+  }
+
+  _finishTurn(error) {
+    const turn = this.turn;
+    if (!turn || turn.settled) return;
+    turn.settled = true;
+    this.turn = null;
+    if (turn.signal && turn.abort) turn.signal.removeEventListener('abort', turn.abort);
+    if (error) turn.reject(error);
+    else turn.resolve({ text: '', sessionId: this.sessionId, stopReason: turn.stopReason || '' });
+  }
+
+  _failTurn(error) { this._finishTurn(error instanceof Error ? error : new Error(String(error))); }
+
+  async dispose() {
+    if (this.closed) return;
+    this.closed = true;
+    this._failTurn(new Error('ACP client disposed'));
+    await this.closeSession();
+    this.transport.close();
+  }
+}
+
+module.exports = { AcpClient, ACP_VERSION, textFromUpdate };
