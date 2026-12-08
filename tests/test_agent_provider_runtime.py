@@ -310,7 +310,7 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         self.assertEqual(signed_out['usage'], [])
 
     def test_opencode_runtime_uses_an_isolated_home_and_official_cli_path(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(runtime.Path, 'mkdir'), patch.object(runtime, 'write_json') as write:
+        with tempfile.TemporaryDirectory() as root, patch.object(runtime.Path, 'mkdir'), patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod'), patch.object(runtime, 'write_json') as write:
             env = runtime.environment('opencode')
             self.assertIn('/root/mobile-codex/opencode', env['HOME'])
             self.assertIn('.opencode/bin', env['PATH'])
