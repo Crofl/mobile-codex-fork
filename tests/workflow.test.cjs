@@ -55,6 +55,10 @@ test('normal releases do not upload duplicate APK artifacts',()=>{
  assert.match(upload,/if: github.event_name != 'pull_request' && \(inputs.apk_only \|\| \(github.event_name == 'workflow_dispatch' && github.ref != 'refs\/heads\/main'\) \|\| \(github.ref == 'refs\/heads\/main' && env.HAS_FORK_SIGNING != 'true'\)\)/);
  assert.match(upload,/compression-level: 0/);
  assert.doesNotMatch(workflow,/name: mobile-codex-arm64-debug|name: mobile-codex-update-assets/);
+ const publicPr=build.slice(build.indexOf('- name: Upload public pull request debug APK'),build.indexOf('- name: Upload private pull request test APK'));
+ assert.match(publicPr,/if: github.event_name == 'pull_request'/);
+ assert.match(publicPr,/name: mobile-codex-public-pr-debug-apk/);
+ assert.match(publicPr,/app\/build\/outputs\/apk\/debug\/app-debug\.apk/);
 });
 
 
