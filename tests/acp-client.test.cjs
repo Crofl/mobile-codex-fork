@@ -72,3 +72,23 @@ test('ACP cancellation sends session/cancel and stale session updates are ignore
   assert.equal(events.some(event=>event.text==='ignored'),false);
   await h.client.dispose();
 });
+
+test('ACP v2 whole-message updates are surfaced as text deltas',async()=>{
+  const events=[],h=harness({onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s4'});await created;
+  h.notify('session/update',{sessionId:'s4',update:{sessionUpdate:'agent_message',messageId:'m1',content:[{type:'text',text:'Whole answer'}]}});
+  assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Whole answer'));
+  await h.client.dispose();
+});
+
+test('ACP v2 idle error state rejects an accepted turn',async()=>{
+  const h=harness();
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s5'});await created;
+  const pending=h.client.prompt('fail');await new Promise(resolve=>setImmediate(resolve));
+  h.respond('session/prompt',{messageId:'m2'});
+  h.notify('session/update',{sessionId:'s5',update:{sessionUpdate:'state_update',state:'idle',stopReason:'error',error:{message:'agent failed'}}});
+  await assert.rejects(pending,/agent failed/);
+  await h.client.dispose();
+});
