@@ -56,7 +56,7 @@ def configure_opencode(env):
     # Deny every native OpenCode tool. Only the app-owned mobile MCP namespace is exposed;
     # its server repeats the Android room lease, read/write mode, and approval checks.
     config = Path(env['XDG_CONFIG_HOME']) / 'opencode/opencode.json'
-    write_json(config, {'permissions': [
+    write_json(config, {'update': 'disable', 'permissions': [
         {'action': '*', 'resource': '*', 'effect': 'deny'},
         {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
     ]})
@@ -409,7 +409,7 @@ def main():
             sys.exit(1)
         # OpenCode uses its documented terminal auth picker. No credential files are read or copied.
         if args.provider == 'opencode':
-            sys.exit(terminal([binary, 'auth', 'login'], env))
+            sys.exit(terminal([binary, 'auth', 'login'], env, onboarding=True))
         # agy has no login command: after signing in it stays open as an agent, so the
         # user ends it with the app's finish button. Never run a second agy alongside it.
         sys.exit(terminal([binary, 'auth', 'login'] if args.provider == 'claude' else [binary], env, onboarding=args.provider == 'agy'))
