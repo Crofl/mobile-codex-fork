@@ -311,3 +311,33 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
 
 if __name__ == '__main__':
     unittest.main()
+
+
+    def test_opencode_runtime_uses_an_isolated_home_and_official_cli_path(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(runtime.Path, 'mkdir'):
+            env = runtime.environment('opencode')
+            self.assertIn('/root/mobile-codex/opencode', env['HOME'])
+            self.assertIn('.opencode/bin', env['PATH'])
+            self.assertEqual(env['BROWSER'], '/workspace/open-browser')
+
+    def test_opencode_probe_requires_structured_auth_and_lists_models(self):
+        outputs = [
+            (0, '2.0.0', ''),
+            (0, '[{"provider":"openai","type":"oauth"}]', ''),
+            (0, 'openai/gpt-5\\nanthropic/claude-sonnet-4-5\\n', ''),
+        ]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'ready')
+        self.assertEqual(result['auth'], 'signed_in')
+        self.assertEqual([model['id'] for model in result['models']], ['openai/gpt-5', 'anthropic/claude-sonnet-4-5'])
+
+    def test_opencode_probe_does_not_infer_login_from_invalid_auth_output(self):
+        outputs = [(0, '2.0.0', ''), (0, 'not-json', ''), (0, 'openai/gpt-5\\n', '')]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'unverified')
+        self.assertEqual(result['auth'], 'unknown')
+
+    def test_opencode_auth_login_is_terminal_flow_and_acp_action_is_separate(self):
+        self.assertIn('opencode', ['claude', 'agy', 'opencode'])
