@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildOpenCodeAcpLaunch, createOpenCodeAcpClient, OPEN_CODE_CLIENT_CAPABILITIES } = require('../app/src/main/assets/rooms/opencode-acp.cjs');
+const { buildOpenCodeAcpLaunch, buildOpenCodeMobileMcpServer, createOpenCodeAcpClient, OPEN_CODE_CLIENT_CAPABILITIES } = require('../app/src/main/assets/rooms/opencode-acp.cjs');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 
@@ -46,4 +46,15 @@ test('OpenCode client pins ACP v1 and terminal-auth capability regardless of gen
     clientInfo: { name: 'mobile-codex', version: '0.1.0' },
   });
   client.transport.close();
+});
+
+test('OpenCode ACP v1 receives only the app-owned permission-gated Mobile MCP relay', () => {
+  assert.deepEqual(buildOpenCodeMobileMcpServer(), {
+    name: 'mobile',
+    command: '/usr/bin/python3',
+    args: ['/workspace/mobile-mcp.py', '/workspace/run.json'],
+    env: [],
+  });
+  assert.throws(() => buildOpenCodeMobileMcpServer({ script: 'mobile-mcp.py' }), /absolute path/);
+  assert.throws(() => buildOpenCodeMobileMcpServer({ config: '../run.json' }), /absolute path/);
 });
