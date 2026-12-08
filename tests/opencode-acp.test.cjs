@@ -160,3 +160,20 @@ test('OpenCode ACP prompt forwards validated image blocks as native ACP content'
   await prompt;
   await client.dispose();
 });
+
+
+test('OpenCode ACP v1 prompt uses the provider turn timeout rather than the short RPC default', async () => {
+  const child = childProcess();
+  const client = createOpenCodeAcpClient(child, { cwd: '/workspace/project' });
+  const original = client.transport.request.bind(client.transport);
+  let promptTimeout = 0;
+  client.transport.request = (method, params, options) => {
+    if (method === 'session/prompt') promptTimeout = options?.timeoutMs || 0;
+    return Promise.resolve(method === 'session/prompt' ? { stopReason: 'end_turn' } : original(method, params, options));
+  };
+  client.initialized = true;
+  client.sessionId = 'ses_timeout';
+  await client.prompt('long task');
+  assert.equal(promptTimeout, 600000);
+  client.transport.close();
+});
