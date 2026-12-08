@@ -403,7 +403,7 @@ def main():
         options = ['stable'] if args.provider == 'claude' else []
         sys.exit(terminal(['/bin/bash', str(installer), *options], env))
     elif args.action == 'login':
-        if not Path(binary).is_file():
+        if not binary or not Path(binary).is_file():
             emit(kind='runtime-error', message='CLI 설치를 눌러 앱 내부 Linux에 설치해 주세요.')
             sys.exit(1)
         # OpenCode uses its documented terminal auth picker. No credential files are read or copied.
@@ -413,8 +413,9 @@ def main():
         # user ends it with the app's finish button. Never run a second agy alongside it.
         sys.exit(terminal([binary, 'auth', 'login'] if args.provider == 'claude' else [binary], env, onboarding=args.provider == 'agy'))
     elif args.action == 'acp':
-        if args.provider != 'opencode' or not Path(binary).is_file():
-            emit(kind='runtime-error', message='OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.')
+        if args.provider != 'opencode' or not binary or not Path(binary).is_file():
+            print('OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', file=sys.stderr)
+            sys.exit(1)
             sys.exit(1)
         # ACP owns stdout/stdin. OpenCode private logs are routed to stderr by --print-logs.
         os.execve(binary, [binary, '--print-logs', 'acp'], env)
@@ -430,5 +431,8 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        emit(kind='runtime-error', message=str(error)[:1000])
+        if len(sys.argv) > 2 and sys.argv[2] == 'acp':
+            print(str(error)[:1000], file=sys.stderr)
+        else:
+            emit(kind='runtime-error', message=str(error)[:1000])
         sys.exit(1)
