@@ -1,0 +1,7 @@
+{
+  "applicationId": "dev.mobilecodex.fork",
+  "minimumSdk": 29,
+  "abi": "arm64-v8a",
+  "minimumPreviousVersionCode": 0,
+  "signingCertificateSha256": []
+}
