@@ -19,7 +19,7 @@ function textFromUpdate(update) {
  * the Android host must supply a permission-gated MCP bridge before a provider is enabled.
  */
 class AcpClient {
-  constructor(child, { onEvent, onPermission, onError, cwd, mcpServers = [], info = CLIENT_INFO, protocolVersion = ACP_VERSION } = {}) {
+  constructor(child, { onEvent, onPermission, onError, cwd, mcpServers = [], info = CLIENT_INFO, protocolVersion = ACP_VERSION, clientCapabilities = {} } = {}) {
     this.child = child;
     this.onEvent = typeof onEvent === 'function' ? onEvent : () => {};
     this.onPermission = typeof onPermission === 'function' ? onPermission : async () => null;
@@ -27,6 +27,7 @@ class AcpClient {
     this.cwd = cwd || '/workspace';
     this.mcpServers = Array.isArray(mcpServers) ? mcpServers : [];
     this.info = info;
+    this.clientCapabilities = clientCapabilities && typeof clientCapabilities === 'object' && !Array.isArray(clientCapabilities) ? clientCapabilities : {};
     if (![1, 2].includes(protocolVersion)) throw new TypeError('Unsupported ACP protocol version');
     this.protocolVersion = protocolVersion;
     this.transport = new AcpTransport(child, {
@@ -47,7 +48,7 @@ class AcpClient {
   _initializeParams(version) {
     return version === 2
       ? { protocolVersion: 2, capabilities: {}, info: this.info }
-      : { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: this.info.name, version: this.info.version } };
+      : { protocolVersion: 1, clientCapabilities: this.clientCapabilities, clientInfo: { name: this.info.name, version: this.info.version } };
   }
 
   async initialize() {
