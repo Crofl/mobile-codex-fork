@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Initialize SHA-256 Git checkout
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -51,7 +51,7 @@ jobs:
           PY
       - name: Import source into repository root
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
           set -euo pipefail
           cp -a /tmp/mobile-codex-fork-import/mobile-codex-fork/. .
