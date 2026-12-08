@@ -61,7 +61,7 @@ public class AccountProfilesTest {
         } catch (java.io.IOException expected) {
             assertTrue(expected.getMessage().contains("100"));
         }
-        assertEquals(7, profiles.list().length());
+        assertEquals(100, profiles.list().length());
     }
 
     @Test public void activeProfileRestoresAfterInterruptedAddLogin() throws Exception {
