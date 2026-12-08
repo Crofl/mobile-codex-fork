@@ -306,12 +306,24 @@ jobs:
           PY
       - name: Upload explicitly requested test APK only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name == 'pull_request' || (github.event_name != 'pull_request' && (inputs.apk_only || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || (github.ref == 'refs/heads/main' && env.HAS_FORK_SIGNING != 'true')))
+        if: github.event_name != 'pull_request' && (inputs.apk_only || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || (github.ref == 'refs/heads/main' && env.HAS_FORK_SIGNING != 'true'))
         with:
           name: mobile-codex-test-apk
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
+            LICENSE
+            THIRD_PARTY_NOTICES.md
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload public pull request debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: mobile-codex-public-pr-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
             LICENSE
             THIRD_PARTY_NOTICES.md
           compression-level: 0
