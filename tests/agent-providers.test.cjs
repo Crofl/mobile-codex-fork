@@ -340,3 +340,22 @@ test('AGY image relay is turn-scoped and cannot expose a project tool in chat mo
  controller.abort();await rejected;
  await assert.rejects(call('stale-key'));
 });
+
+
+test('OpenCode ACP can discover the scoped mobile MCP catalog before its first prompt', async t => {
+ const calls=[];
+ const provider=new CliProvider('opencode',{root:'.',host:async(method,args)=>{calls.push({method,args});return {tools:[]};},emit:()=>{}});
+ const token='mcp-startup-test-token';
+ const controller=new AbortController();
+ const s={token,turn:null,context:{room:{id:'room',runId:'turn-startup',mode:'read'},signal:controller.signal}};
+ const server=http.createServer((req,res)=>provider.mcp(s,req,res));
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ t.after(()=>server.close());
+ const port=server.address().port;
+ const listed=await httpCall(port,token,{action:'list'});
+ assert.equal(listed.code,200);
+ assert.deepEqual(calls,[{method:'tools',args:{roomId:'room',runId:'turn-startup',mode:'read'}}]);
+ const premature=await httpCall(port,token,{action:'call',name:'mobile_exec',arguments:{command:'echo should-not-run'}});
+ assert.equal(premature.code,403);
+ assert.equal(calls.length,1);
+});
