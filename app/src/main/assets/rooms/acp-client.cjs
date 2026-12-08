@@ -68,7 +68,7 @@ class AcpClient {
   async resumeSession(sessionId, { cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
     await this.initialize();
     if (typeof sessionId !== 'string' || !sessionId) throw new Error('ACP session ID is required');
-    if (this.capabilities.session?.resume == null) throw new Error('ACP agent does not advertise session resume');
+    if (!this.capabilities.session) throw new Error('ACP agent does not advertise session support');
     const result = await this.transport.request('session/resume', { sessionId, cwd, mcpServers });
     this.sessionId = sessionId;
     this.onEvent({ kind: 'session', id: sessionId });
@@ -176,8 +176,9 @@ class AcpClient {
     if (this.closed) return;
     this.closed = true;
     this._failTurn(new Error('ACP client disposed'));
-    await this.closeSession();
+    const closing = this.closeSession();
     this.transport.close();
+    await closing;
   }
 }
 
