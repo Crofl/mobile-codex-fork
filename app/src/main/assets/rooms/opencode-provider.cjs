@@ -25,7 +25,8 @@ class OpenCodeProvider extends CliProvider {
   async run(input) {
     const { room, member, signal } = input;
     const key = room.id + '-' + member.id;
-    const signature = JSON.stringify([room.mode, room.projectKey, member.model, member.approvalMode || 'ask', member.session.id]);
+    const signatureFor = sessionId => JSON.stringify([room.mode, room.projectKey, member.model, member.approvalMode || 'ask', sessionId]);
+    const signature = signatureFor(member.session.id);
     let session = this.sessions.get(key);
 
     if (session?.ending || session?.turn?.signal.aborted) {
@@ -68,13 +69,9 @@ class OpenCodeProvider extends CliProvider {
           // OpenCode's own tools are hard-denied in its private config. The only exposed
           // tools are mobile MCP tools, whose calls are checked again by this.mcp().
           onPermission: async () => null,
-          onError: error => session.turn?.reject(error),
         });
         session.child.stderr.resume();
-        session.child.stdin.on('error', error => session.turn?.reject(error));
-        session.child.once('error', error => session.turn?.reject(new Error('OpenCode 실행 실패: ' + error.message)));
-        session.child.once('close', code => {
-          session.turn?.reject(new Error('OpenCode가 종료되었습니다 (' + code + '). Linux 설치와 로그인 상태를 확인해 주세요.'));
+        session.child.once('close', () => {
           session.server.close();
           if (this.sessions.get(key) === session) this.sessions.delete(key);
         });
@@ -83,6 +80,7 @@ class OpenCodeProvider extends CliProvider {
         if (member.session.id) await session.client.resumeSession(member.session.id);
         else await session.client.createSession();
         if (member.model) await session.client.setConfigOption('model', member.model);
+        session.signature = signatureFor(session.client.sessionId);
         this.sessions.set(key, session);
         input.event({ kind: 'session', id: session.client.sessionId });
       } catch (error) {
