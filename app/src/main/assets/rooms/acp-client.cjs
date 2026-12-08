@@ -54,14 +54,7 @@ class AcpClient {
     if (this.initialized) return this.capabilities;
     const requested = this.protocolVersion;
     let result;
-    try {
-      result = await this.transport.request('initialize', this._initializeParams(requested));
-    } catch (error) {
-      // A v2-only endpoint may explicitly report the supported versions. Retry v1
-      // on the same still-uninitialized JSON-RPC connection when it is advertised.
-      if (requested !== 2 || error?.code !== -32022 || !error?.data?.supported?.includes(1)) throw error;
-      result = await this.transport.request('initialize', this._initializeParams(1));
-    }
+    result = await this.transport.request('initialize', this._initializeParams(requested));
 
     if (result?.protocolVersion === 1 && requested === 2) {
       // Legacy agents can select v1 in response to a v2 request. Re-initialize

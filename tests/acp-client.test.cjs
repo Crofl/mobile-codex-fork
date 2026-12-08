@@ -155,16 +155,4 @@ test('ACP v2 client renegotiates v1 capabilities when an OpenCode or Antigravity
   await h.client.dispose();
 });
 
-test('ACP v2 client retries v1 when agent explicitly reports supported versions',async()=>{
-  const h=harness();
-  const init=h.client.initialize();
-  await new Promise(resolve=>setImmediate(resolve));
-  const first=h.requests[0];
-  h.child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:first.id,error:{code:-32022,message:'Unsupported protocol version',data:{requested:2,supported:[1]}}})+'\n');
-  await new Promise(resolve=>setTimeout(resolve,10));
-  assert.equal(h.requests.at(-1).params.protocolVersion,1);
-  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true},authMethods:[]});
-  await init;
-  assert.equal(h.client.protocolVersion,1);
-  await h.client.dispose();
-});
+
