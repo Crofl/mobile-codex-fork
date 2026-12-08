@@ -21,7 +21,6 @@ test('OpenCode provider implements the common adapter contract but remains opt-i
 
 test('Android runtime copies every OpenCode ACP module required by service.cjs', () => {
   const bridge = fs.readFileSync(path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app/AgentBridge.java'), 'utf8');
-  for (const file of ['opencode-provider.cjs', 'opencode-acp.cjs', 'acp-client.cjs', 'acp-transport.cjs']) {
-    assert.ok(bridge.includes(file), 'AgentBridge must copy ' + file into its private runtime directory');
-  }
+  const required = ['opencode-provider.cjs', 'opencode-acp.cjs', 'acp-client.cjs', 'acp-transport.cjs'];
+  assert.ok(required.every(asset => bridge.includes(asset)));
 });
