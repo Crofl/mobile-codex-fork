@@ -8,7 +8,7 @@ const {AcpClient}=require('../app/src/main/assets/rooms/acp-client.cjs');
 function harness(options={}) {
   const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();
   const requests=[];
-  child.stdin.on('data',chunk=>{for(const line of chunk.toString().trim().split('\\n'))if(line){const message=JSON.parse(line);requests.push(message);if(message.method==='session/close')setImmediate(()=>child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:message.id,result:{}})+'\\n'));}});
+  child.stdin.on('data',chunk=>{for(const line of chunk.toString().trim().split('\n'))if(line){const message=JSON.parse(line);requests.push(message);if(message.method==='session/close')setImmediate(()=>child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:message.id,result:{}})+'\n'));}});
   const client=new AcpClient(child,options);
   const respond=(method,result)=>{const request=requests.findLast(item=>item.method===method);assert.ok(request,'missing '+method);child.stdout.write(JSON.stringify({jsonrpc:'2.0',id:request.id,result})+'\n');};
   const notify=(method,params)=>child.stdout.write(JSON.stringify({jsonrpc:'2.0',method,params})+'\n');
