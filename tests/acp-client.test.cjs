@@ -42,7 +42,7 @@ test('ACP prompt streams text and resolves only after accepted prompt and idle s
   h.notify('session/update',{sessionId:'s1',update:{sessionUpdate:'state_update',state:'idle',stopReason:'end_turn'}});
   let settled=false;pending.then(()=>settled=true);
   await new Promise(resolve=>setImmediate(resolve));assert.equal(settled,false);
-  h.respond('session/prompt',{});
+  h.respond('session/prompt',{messageId:'m1'});
   const result=await pending;
   assert.equal(result.sessionId,'s1');assert.equal(result.stopReason,'end_turn');
   assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Hi'));
@@ -65,12 +65,14 @@ test('ACP cancellation sends session/cancel and stale session updates are ignore
   const events=[],h=harness({onEvent:event=>events.push(event)});
   const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
   const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s3'});await created;
-  const abort=new AbortController(),pending=h.client.prompt('work',{signal:abort.signal});await new Promise(resolve=>setImmediate(resolve));h.respond('session/prompt',{});
+  const abort=new AbortController(),pending=h.client.prompt('work',{signal:abort.signal});await new Promise(resolve=>setImmediate(resolve));h.respond('session/prompt',{messageId:'m3'});
   abort.abort();await new Promise(resolve=>setImmediate(resolve));
   assert.ok(h.requests.some(item=>item.method==='session/cancel'));
   h.notify('session/update',{sessionId:'old',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'ignored'}}});
   assert.equal(events.some(event=>event.text==='ignored'),false);
-  await h.client.dispose();
+  const disposed=h.client.dispose();
+  await assert.rejects(pending,/disposed/);
+  await disposed;
 });
 
 test('ACP v2 whole-message updates are surfaced as text deltas',async()=>{

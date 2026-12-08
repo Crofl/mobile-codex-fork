@@ -88,14 +88,19 @@ class AcpClient {
       signal.addEventListener('abort', turn.abort, { once: true });
     }
     try {
-      await this.transport.request('session/prompt', {
+      const inserted = await this.transport.request('session/prompt', {
         sessionId: this.sessionId,
         prompt: [{ type: 'text', text }],
       });
+      if (typeof inserted?.messageId !== 'string' || !inserted.messageId) throw new Error('ACP agent did not acknowledge the inserted user message');
+      turn.messageId = inserted.messageId;
       turn.accepted = true;
       this.onEvent({ kind: 'status', status: 'working' });
       // Some implementations can emit the idle state before the prompt response.
-      if (turn.idle) this._finishTurn();
+      if (turn.idle) {
+        if (turn.stopReason === 'error') throw new Error(turn.error?.message || turn.error?.data?.message || 'ACP agent reported a turn failure');
+        this._finishTurn();
+      }
     } catch (error) {
       this._finishTurn(error);
     }
