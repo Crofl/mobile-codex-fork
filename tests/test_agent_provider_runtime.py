@@ -316,7 +316,9 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
             self.assertIn('.opencode/bin', env['PATH'])
             self.assertEqual(env['BROWSER'], '/workspace/open-browser')
             self.assertIn('XDG_CONFIG_HOME', env)
-            policy = write.call_args.args[1]['permissions']
+            config = write.call_args.args[1]
+            self.assertEqual(config['update'], 'disable')
+            policy = config['permissions']
             self.assertEqual(policy, [
                 {'action': '*', 'resource': '*', 'effect': 'deny'},
                 {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
