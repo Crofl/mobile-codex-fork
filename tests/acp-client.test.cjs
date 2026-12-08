@@ -113,3 +113,27 @@ test('ACP v1 initializes with v1 client metadata and waits for prompt completion
   assert.ok(events.some(event=>event.kind==='delta'&&event.text==='V1 reply'));
   await h.client.dispose();
 });
+
+test('ACP session/new buffers notifications that arrive before its response',async()=>{
+  const events=[],h=harness({onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));
+  h.notify('session/update',{sessionId:'early-session',update:{sessionUpdate:'agent_message',messageId:'early-message',content:[{type:'text',text:'Early state'}]}});
+  h.respond('session/new',{sessionId:'early-session'});await created;
+  assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Early state'));
+  await h.client.dispose();
+});
+
+test('ACP v1 session/load accepts replay updates before its response',async()=>{
+  const events=[],h=harness({protocolVersion:1,onEvent:event=>events.push(event)});
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));
+  h.respond('initialize',{protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{close:true}},authMethods:[]});await init;
+  const resumed=h.client.resumeSession('saved-session',{cwd:'/workspace/project'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.requests.at(-1).method,'session/load');
+  h.notify('session/update',{sessionId:'saved-session',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Replay'}}});
+  h.respond('session/load',{});
+  await resumed;
+  assert.ok(events.some(event=>event.kind==='delta'&&event.text==='Replay'));
+  await h.client.dispose();
+});

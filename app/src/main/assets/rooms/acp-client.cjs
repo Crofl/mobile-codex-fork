@@ -38,6 +38,8 @@ class AcpClient {
     this.closed = false;
     this.capabilities = {};
     this.sessionId = '';
+    this.pendingSessionCreate = false;
+    this.pendingSessionUpdates = [];
     this.turn = null;
     this.permissionQueue = Promise.resolve();
   }
@@ -62,11 +64,25 @@ class AcpClient {
     if (this.sessionId) throw new Error('ACP session already exists');
     if (typeof cwd !== 'string' || !cwd.startsWith('/')) throw new Error('ACP working directory must be absolute');
     if (!Array.isArray(mcpServers)) throw new TypeError('ACP MCP server list must be an array');
-    const result = await this.transport.request('session/new', { cwd, mcpServers });
-    if (typeof result?.sessionId !== 'string' || !result.sessionId) throw new Error('ACP agent returned no session ID');
-    this.sessionId = result.sessionId;
-    this.onEvent({ kind: 'session', id: this.sessionId });
-    return result;
+    this.pendingSessionCreate = true;
+    this.pendingSessionUpdates = [];
+    try {
+      const result = await this.transport.request('session/new', { cwd, mcpServers });
+      if (typeof result?.sessionId !== 'string' || !result.sessionId) throw new Error('ACP agent returned no session ID');
+      this.sessionId = result.sessionId;
+      const buffered = this.pendingSessionUpdates;
+      this.pendingSessionUpdates = [];
+      this.pendingSessionCreate = false;
+      this.onEvent({ kind: 'session', id: this.sessionId });
+      for (const notification of buffered) {
+        if (notification.sessionId === this.sessionId) this._applyUpdate(notification.update);
+      }
+      return result;
+    } catch (error) {
+      this.pendingSessionCreate = false;
+      this.pendingSessionUpdates = [];
+      throw error;
+    }
   }
 
   async resumeSession(sessionId, { cwd = this.cwd, mcpServers = this.mcpServers } = {}) {
@@ -78,10 +94,16 @@ class AcpClient {
       else if (this.capabilities.loadSession === true) method = 'session/load';
       else throw new Error('ACP agent does not advertise session resume or load');
     } else if (!this.capabilities.session) throw new Error('ACP agent does not advertise session support');
-    const result = await this.transport.request(method, { sessionId, cwd, mcpServers });
+    const previousSessionId = this.sessionId;
     this.sessionId = sessionId;
-    this.onEvent({ kind: 'session', id: sessionId });
-    return result;
+    try {
+      const result = await this.transport.request(method, { sessionId, cwd, mcpServers });
+      this.onEvent({ kind: 'session', id: sessionId });
+      return result;
+    } catch (error) {
+      this.sessionId = previousSessionId;
+      throw error;
+    }
   }
 
   async prompt(text, { signal } = {}) {
@@ -135,14 +157,24 @@ class AcpClient {
       return;
     }
     const id = this.sessionId;
-    this.sessionId = '';
     try { await this.transport.request('session/close', { sessionId: id }, { timeoutMs: 10000 }); }
     catch (error) { this.onError(error); }
+    finally { if (this.sessionId === id) this.sessionId = ''; }
   }
 
   _notification(method, params) {
-    if (method !== 'session/update' || params?.sessionId !== this.sessionId) return;
-    const update = params.update || {};
+    if (method !== 'session/update') return;
+    if (params?.sessionId !== this.sessionId) {
+      if (this.pendingSessionCreate && typeof params?.sessionId === 'string' && this.pendingSessionUpdates.length < 256) {
+        this.pendingSessionUpdates.push(params);
+      }
+      return;
+    }
+    this._applyUpdate(params.update);
+  }
+
+  _applyUpdate(update) {
+    update = update || {};
     const text = textFromUpdate(update);
     if (text) this.onEvent({ kind: 'delta', text });
     if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update' || update.sessionUpdate === 'tool_call_content_chunk') {
