@@ -196,7 +196,7 @@ jobs:
           PYTHONPATH=tests python3 -m unittest test_devtools.DevtoolsPackagingTests.test_real_prepared_runtime_contract
       - name: Build and check Android app
         if: ${{ !inputs.apk_only && needs.checks.outputs.tested != 'true' }}
-        run: ./gradlew --no-daemon --build-cache assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest assembleRelease testReleaseUnitTest lintRelease
+        run: bash ./gradlew --no-daemon --build-cache assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest assembleRelease testReleaseUnitTest lintRelease
       - name: Verify Android and desktop project transfer interoperability
         if: ${{ !inputs.apk_only && needs.checks.outputs.tested != 'true' }}
         run: |
@@ -205,7 +205,7 @@ jobs:
           JAVA_HOME="$JAVA_HOME" JSON_JAR="$JSON_JAR" npm run test:project-transfer
       - name: Build APK without repeating tested checks
         if: ${{ inputs.apk_only || needs.checks.outputs.tested == 'true' }}
-        run: ./gradlew --no-daemon --build-cache assembleDebug assembleRelease
+        run: bash ./gradlew --no-daemon --build-cache assembleDebug assembleRelease
       - name: Sign APK with the dedicated fork release key
         if: ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.apk_only) && env.HAS_FORK_SIGNING == 'true') || env.PRIVATE_TEST_PR == 'true'
         env:
