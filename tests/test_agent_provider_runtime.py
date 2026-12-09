@@ -366,17 +366,18 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
 
 
 
-    def test_copilot_acp_arguments_deny_native_tools_and_allow_only_mobile_mcp(self):
+    def test_copilot_acp_arguments_use_documented_mobile_tool_allowlist(self):
         args = runtime.copilot_acp_arguments('/root/.copilot-cli/node_modules/.bin/copilot')
-        self.assertEqual(args[:4], ['/root/.copilot-cli/node_modules/.bin/copilot', '--acp', '--stdio', '--no-auto-update'])
-        self.assertIn('--disable-builtin-mcps', args)
-        self.assertIn('--deny-tool=read', args)
-        self.assertIn('--deny-tool=write', args)
-        self.assertIn('--deny-tool=shell', args)
-        self.assertIn('--deny-tool=url', args)
-        self.assertIn('--deny-tool=memory', args)
-        self.assertIn('--allow-tool=mobile', args)
-        self.assertFalse(any(arg in ('--allow-all', '--allow-all-tools', '--yolo') for arg in args))
+        self.assertEqual(args[:3], ['/root/.copilot-cli/node_modules/.bin/copilot', '--acp', '--stdio'])
+        self.assertEqual(len(args), 4)
+        self.assertTrue(args[3].startswith('--available-tools='))
+        tools = set(args[3].split('=', 1)[1].split(','))
+        self.assertEqual(tools, {
+            'mobile_list', 'mobile_search', 'mobile_read', 'mobile_write', 'mobile_create',
+            'mobile_mkdir', 'mobile_rename', 'mobile_move', 'mobile_delete',
+            'mobile_phone_status', 'mobile_phone_apps', 'mobile_phone_screen', 'mobile_phone_action',
+        })
+        self.assertFalse(any('deny-tool' in arg or 'allow-tool' in arg or 'allow-all' in arg for arg in args))
         with self.assertRaises(ValueError):
             runtime.copilot_acp_arguments('copilot')
         with self.assertRaises(ValueError):
