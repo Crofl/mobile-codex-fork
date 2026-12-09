@@ -1216,7 +1216,7 @@ public final class Engine {
                     case "files.mention" -> { requireFileScope(args); reply.complete(documents.mention(args.getString("path"), attachments), null); }
                     case "images.read" -> { requireFileScope(args); reply.complete(readImage(args.getString("path")), null); }
                     case "files.mutate" -> { requireFileScope(args); mutate(args.getString("operation"), args.getJSONObject("arguments"), true, reply); }
-                    case "recovery.list" -> reply.complete(obj("entries", documents.recoveryList()), null);
+                    case "recovery.list" -> reply.complete(obj("entries", documents.recoveryList(args.optString("taskId"))), null);
                     case "recovery.preview" -> { requireScope(args); reply.complete(documents.previewRecovery(args.getString("id")), null); }
                     case "recovery.restore" -> { ensureEngineIdle(); requireScope(args); JSONObject restore = documents.recoveryMutation(args.getString("id")); mutate(restore.getString("operation"), restore.getJSONObject("arguments"), true, reply); }
                     case "changes.list" -> { requireScope(args); reply.complete(changes.list(reviewDirectory()), null); }
@@ -3456,7 +3456,7 @@ public final class Engine {
         }
         JSONObject result=withWorkspace(key,()->{
             documents.requireWorkspaceAvailable();
-            if(ToolCatalog.WRITE.contains(tool))return documents.commit(documents.prepare(tool,args));
+            if(ToolCatalog.WRITE.contains(tool))return documents.commit(documents.prepare(tool,args),lease.optString("runId"));
             if(PhoneToolCatalog.NAMES.contains(tool))return PhoneUseService.execute(context,tool,args);
             return switch(tool){case "mobile_read"->documents.read(args.getString("path"));case "mobile_list"->documents.list(args.optString("path"));case "mobile_search"->documents.search(args.getString("query"));default->throw new IOException("Unsupported mobile tool");};
         });
