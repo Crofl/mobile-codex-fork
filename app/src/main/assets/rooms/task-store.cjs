@@ -11,10 +11,10 @@ const TASK_STATES = Object.freeze([
 const ACTIVE_STATES = new Set(['queued', 'analyzing', 'planning', 'awaiting_approval', 'running', 'testing', 'cancelling']);
 const TERMINAL_STATES = new Set(['completed', 'failed', 'cancelled']);
 const TRANSITIONS = Object.freeze({
-  queued: ['analyzing', 'running', 'failed', 'cancelled'],
-  analyzing: ['planning', 'awaiting_approval', 'running', 'failed', 'cancelled', 'recovering'],
-  planning: ['awaiting_approval', 'running', 'failed', 'cancelled', 'recovering'],
-  awaiting_approval: ['running', 'failed', 'cancelled', 'recovering'],
+  queued: ['analyzing', 'running', 'failed', 'cancelled', 'cancelling'],
+  analyzing: ['planning', 'awaiting_approval', 'running', 'failed', 'cancelled', 'cancelling', 'recovering'],
+  planning: ['awaiting_approval', 'running', 'failed', 'cancelled', 'cancelling', 'recovering'],
+  awaiting_approval: ['running', 'failed', 'cancelled', 'cancelling', 'recovering'],
   running: ['planning', 'awaiting_approval', 'testing', 'completed', 'failed', 'cancelled', 'cancelling', 'recovering'],
   testing: ['running', 'completed', 'failed', 'cancelled', 'cancelling', 'recovering'],
   cancelling: ['cancelled', 'failed'],
@@ -140,6 +140,18 @@ class TaskStore {
       task.events = [...(task.events || []), { kind: nextState, at: task.updatedAt }].slice(-100);
       this._write();
       return this.get(runId);
+    });
+  }
+
+  async updateSession(runId, nativeSession) {
+    if (typeof nativeSession !== 'string' || nativeSession.length > 160) return false;
+    return this._mutate(() => {
+      const task = this.records.find(item => item.runId === runId);
+      if (!task) return false;
+      task.nativeSession = nativeSession;
+      task.updatedAt = this.clock();
+      this._write();
+      return true;
     });
   }
 
