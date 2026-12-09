@@ -48,7 +48,7 @@
           const details = [];
           if (model.contextWindow) details.push(t('컨텍스트') + ': ' + Number(model.contextWindow).toLocaleString());
           if (Array.isArray(model.modalities) && model.modalities.length) details.push(model.modalities.join(', '));
-          if (model.pricing) details.push(t('가격 정보 제공'));
+          if (model.pricing) details.push(t('가격 메타데이터') + ': ' + t('입력') + ' ' + (model.pricing.prompt ?? '—') + ' · ' + t('출력') + ' ' + (model.pricing.completion ?? '—'));
           details.push(t('무료 여부: 확인되지 않음'));
           copy.append(node('small', details.join(' · '), 'muted'));
           row.append(copy); list.append(row);
