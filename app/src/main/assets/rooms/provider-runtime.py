@@ -366,9 +366,9 @@ def copilot_probe(binary, env):
     marker = Path(env['COPILOT_HOME']) / '.mobile-codex-login-ok'
     if not marker.is_file():
         return {'state': 'login_required', 'auth': 'signed_out', 'version': version.strip()[:150],
-                'reason': 'Hubungkan akun GitHub melalui login resmi Copilot CLI.', 'models': []}
+                'reason': 'Hubungkan akun GitHub melalui login resmi Copilot CLI.', 'models': [{'id': 'account-default', 'label': 'Copilot account default', 'efforts': []}]}
     return {'state': 'ready', 'auth': 'signed_in', 'version': version.strip()[:150],
-            'models': [], 'transport': 'app-linux', 'resume': True, 'streaming': True,
+            'models': [{'id': 'account-default', 'label': 'Copilot account default', 'efforts': []}], 'transport': 'app-linux', 'resume': True, 'streaming': True,
             'usage': [], 'usageAvailable': False,
             'reason': 'Status login terakhir berhasil; validasi ulang dilakukan saat ACP membuka sesi.'}
 
