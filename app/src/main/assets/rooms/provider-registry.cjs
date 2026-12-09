@@ -56,6 +56,15 @@ const PROVIDERS = Object.freeze([
     note: 'Official ACP server integration is in public preview. Android runtime, OAuth storage, and mobile permission bridge require end-to-end verification. Never enable paid overage or hidden paid fallback.',
   }),
   Object.freeze({
+    id: 'model-api', displayName: 'Model API', adapter: 'model-api', executable: null,
+    status: 'experimental', enabledByDefault: false, legacy: false,
+    profiles: Object.freeze({ max: 100, supported: true }),
+    capabilities: Object.freeze({ modelListing: true, resume: false, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask']) }),
+    docs: null, verifiedFreeOn: null,
+    note: 'Chat-only adapter for explicitly configured API-key and Ollama model profiles. Every turn requires Android approval because provider usage may incur charges. No project tools, quota rotation, or paid fallback.',
+  }),
+  Object.freeze({
     id: 'mistral', displayName: 'Mistral', adapter: null, executable: null,
     status: 'planned', enabledByDefault: false, legacy: false,
     profiles: Object.freeze({ max: 1, supported: false }),
