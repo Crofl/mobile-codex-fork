@@ -26,12 +26,11 @@ test('Android runtime copies every OpenCode ACP module required by service.cjs',
 });
 
 test('OpenCode can only be activated by explicit opt-in and is disposed when disabled', async () => {
-  let created = 0, disposed = 0;
+  const created = [], disposed = [];
   const router = new ProviderRouter({create: descriptor => {
-    assert.equal(descriptor.id, 'opencode');
-    created++;
+    created.push(descriptor.id);
     return {
-      cap: {id:'opencode', name:'OpenCode'},
+      cap: {id:descriptor.id, name:descriptor.displayName},
       check: async () => ({}),
       run: async () => ({}),
       validate: async () => {},
@@ -39,17 +38,20 @@ test('OpenCode can only be activated by explicit opt-in and is disposed when dis
       setupStart: async () => ({}),
       setupInput: async () => ({}),
       setupStop: async () => ({}),
-      dispose: async () => { disposed++; },
+      dispose: async () => { disposed.push(descriptor.id); },
     };
   }});
+  assert.ok(created.includes('claude') && created.includes('agy'));
+  assert.equal(created.includes('opencode'), false);
   assert.equal(router.describe().find(p => p.id === 'opencode').enabled, false);
   assert.throws(() => router.resolve('opencode'), /현재 사용할 수 없습니다/);
+  await assert.rejects(router.setEnabled('claude', true), /실험적 선택 활성화/);
   const enabled = await router.setEnabled('opencode', true);
   assert.equal(enabled.enabled, true);
-  assert.equal(created, 1);
+  assert.equal(created.filter(id => id === 'opencode').length, 1);
   assert.equal(router.resolve('opencode').cap.name, 'OpenCode');
   const disabled = await router.setEnabled('opencode', false);
   assert.equal(disabled.enabled, false);
-  assert.equal(disposed, 1);
+  assert.ok(disposed.includes('opencode'));
   assert.throws(() => router.resolve('opencode'), /현재 사용할 수 없습니다/);
 });
