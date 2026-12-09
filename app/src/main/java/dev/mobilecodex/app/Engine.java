@@ -165,6 +165,7 @@ public final class Engine {
     private Set<File> mountedProjects = Collections.emptySet();
     private boolean voiceStartup;
     private AgentBridge agentBridge;
+    private SecretVault modelSecretVault;
     private final java.util.concurrent.atomic.AtomicInteger agentRequests = new java.util.concurrent.atomic.AtomicInteger();
     /** Tool permission keyed by a unique agent turn, never shared between participants. */
     private final Map<String, JSONObject> roomLeases = new ConcurrentHashMap<>();
@@ -3361,6 +3362,22 @@ public final class Engine {
                                 + configureDownloadUser + installPackages + " || exit $?; fi; ";
                         ProcessBuilder builder=linux.command(bootstrap+"exec /usr/bin/python3 /workspace/provider-runtime.py "+provider+" "+action,directory,codexHome.root(),runtimeAliases());
                         reply.complete(obj("argv",new JSONArray(builder.command())),null);
+                    }
+                    case "host.secret" -> {
+                        SecretVault vault;
+                        if (modelSecretVault == null) modelSecretVault = new SecretVault(context.getFilesDir());
+                        vault = modelSecretVault;
+                        String operation = p.getString("operation");
+                        if (operation.equals("put")) {
+                            String reference = vault.put(p.getString("name"), p.getString("value"));
+                            reply.complete(obj("ref", reference), null);
+                        } else if (operation.equals("get")) {
+                            String value = vault.get(p.getString("ref"));
+                            reply.complete(obj("value", value == null ? "" : value), null);
+                        } else if (operation.equals("delete")) {
+                            vault.delete(p.getString("ref"));
+                            reply.complete(obj("ok", true), null);
+                        } else throw new IOException("Unsupported secret operation");
                     }
                     case "host.tools" -> {
                         JSONObject lease=requireRoomLease(p);reply.complete(obj("tools",roomTools(lease.optString("mode"),true)),null);
