@@ -46,6 +46,9 @@ class TaskStore {
       }
       this._write();
     }
+    // Rewrite the allowlisted schema on every startup so unknown or legacy fields
+    // (including prompt/tool payloads) are removed from persistent storage.
+    this._write();
     this._recoverInterrupted();
   }
 
