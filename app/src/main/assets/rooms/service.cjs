@@ -164,7 +164,7 @@ async function action(method,p={}) {
       return result;
     }
     case 'models.catalog':return {models:await modelBackends.listModels(String(p.profileId||''),{force:p.force===true})};
-    case 'agents.tasks.list':return {tasks:taskStore.list({limit:p.limit})};
+    case 'agents.tasks.list':return {tasks:taskStore.list({limit:p.limit}),warning:taskStore.recoveryWarning||''};
     case 'agents.tasks.get':return {task:taskStore.get(String(p.runId||''))};
     case 'agents.providers':return {providers:router.active().map(a=>a.cap),registry:router.describe()};
     case 'agents.providers.check': {
