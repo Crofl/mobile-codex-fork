@@ -78,6 +78,11 @@
           const actions = node('div', null, 'model-profile-actions');
           const catalog = node('div', null, 'model-profile-catalog');
           actions.append(button(t('모델 목록 조회'), () => loadCatalog(profile, catalog)));
+          actions.append(button(t(profile.enabled === false ? '사용' : '비활성화'), async () => {
+            await call('models.profile.enable', { id: profile.id, enabled: profile.enabled === false });
+            await load();
+            await refreshAgents?.();
+          }));
           actions.append(button(t('삭제'), async () => {
             if (!confirm(t('이 모델 프로필과 저장된 API 키를 삭제할까요?'))) return;
             await call('models.profile.delete', { id: profile.id });
