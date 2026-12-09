@@ -1005,7 +1005,7 @@ public final class Engine {
         }
         if (action.startsWith("agents.") || action.startsWith("models.")) {
             // Provider/model catalog and setup operations are explicitly allowlisted.
-            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop",
+            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop","agents.tasks.list","agents.tasks.get",
                     "models.backends","models.profiles.list","models.profile.create","models.profile.delete","models.catalog").contains(action)){
                 reply.complete(null,new IOException(t("지원하지 않는 에이전트 요청입니다.")));return;
             }
