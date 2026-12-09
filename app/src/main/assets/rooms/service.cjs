@@ -178,7 +178,7 @@ async function action(method,p={}) {
     }
     case 'agents.run':return start(p);
     case 'agents.stop':return stop(p.runId);
-    case 'agents.stopAll':for(const controller of runs.values())controller.abort();return {ok:true};
+    case 'agents.stopAll':await Promise.all([...runs.keys()].map(stop));return {ok:true};
     case 'agents.shutdown':await shutdown();setTimeout(()=>process.exit(),20);return {ok:true};
     case 'agents.provider.install':return provider().setupStart('install');
     case 'agents.provider.login':return provider().setupStart('login');
