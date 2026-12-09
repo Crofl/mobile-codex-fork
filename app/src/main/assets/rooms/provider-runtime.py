@@ -354,6 +354,16 @@ def download_installer(url, installer, env):
         installer.unlink(missing_ok=True)
         raise ValueError('설치 파일 내용 또는 크기가 올바르지 않습니다.')
 
+def copilot_acp_arguments(binary):
+    if not isinstance(binary, str) or not binary.startswith('/') or '\\0' in binary:
+        raise ValueError('Copilot executable must be an absolute path')
+    # Only the app-owned mobile MCP server is allowed to reach workspace tools.
+    # Native file, shell, URL and memory tools remain denied by default.
+    return [binary, '--acp', '--stdio', '--no-auto-update', '--disable-builtin-mcps',
+            '--deny-tool=read', '--deny-tool=write', '--deny-tool=shell',
+            '--deny-tool=url', '--deny-tool=memory', '--allow-tool=mobile']
+
+
 def copilot_probe(binary, env):
     if not binary or not Path(binary).is_file():
         return {'state': 'missing', 'auth': 'signed_out',
@@ -482,10 +492,7 @@ def main():
         if args.provider == 'copilot':
             # ACP stdout is protocol-only. Native tools are denied; the app-owned
             # mobile MCP server is the only workspace bridge exposed to the agent.
-            argv = [binary, '--acp', '--stdio', '--no-auto-update', '--disable-builtin-mcps',
-                    '--deny-tool=read', '--deny-tool=write', '--deny-tool=shell',
-                    '--deny-tool=url', '--deny-tool=memory', '--allow-tool=mobile']
-            os.execve(binary, argv, env)
+            os.execve(binary, copilot_acp_arguments(binary), env)
         # OpenCode private logs are routed to stderr by --print-logs.
         os.execve(binary, [binary, '--print-logs', 'acp'], env)
     else:
