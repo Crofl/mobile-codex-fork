@@ -188,7 +188,6 @@ class ModelBackendManager {
       throw new ModelBackendError('agent-managed', 'OpenCode Zen is managed by the official OpenCode account/provider configuration.');
     const existing = await this._profileExists(id);
     if (existing) throw new ModelBackendError('profile-exists', 'A profile with this ID already exists.');
-    if ((await this.listProfiles()).length >= MAX_MODEL_PROFILES) throw new ModelBackendError('profile-limit', 'A maximum of 100 model profiles can be stored.');
     let secretRef = null;
     try {
       if (typeof apiKey === 'string' && apiKey.trim()) secretRef = await this.secrets.put('model-backend:' + id, apiKey.trim());
