@@ -31,7 +31,15 @@
     function mergeProviders(list) {
       for (const p of list || []) {
         const at = catalog.findIndex(c => c.id === p.id);
-        if (at < 0) catalog.push(p); else catalog[at] = {...catalog[at], ...p};
+        if (at < 0) catalog.push(p);
+        else {
+          const current = {...catalog[at]};
+          // A disabled descriptor must not retain a previous signed-in runtime state.
+          if (p.id === 'opencode' && p.status === 'experimental' && p.enabled === false) {
+            for (const key of ['state','auth','reason','version','models','usage','usageUpdatedAt']) delete current[key];
+          }
+          catalog[at] = {...current, ...p};
+        }
       }
       renderAccounts(); renderPanel(); if (!$('invite-dialog').hidden && $('invite-dialog').open) renderInvite();
     }
@@ -236,7 +244,7 @@
       const signature = JSON.stringify([catalog,getState().providerDefaults,[...joined],[...picks],workspace?.selected,!!providerCheck]);
       if (signature === inviteSignature) return; inviteSignature = signature;
       const rows = inviteAgents().map(agent => {
-        const info = cap(agent.id), ready = info.state === 'ready', inside = joined.has(agent.id), pick = picks.get(agent.id);
+        const info = cap(agent.id), ready = info.state === 'ready' && (agent.provider !== 'opencode' || info.enabled === true), inside = joined.has(agent.id), pick = picks.get(agent.id);
         const row = el('div', null, 'invite-row'); row.dataset.agent = agent.id;
         const check = el('input'); check.type = 'checkbox'; check.id = 'invite-' + agent.id; check.checked = inside || !!pick; check.disabled = inside || !ready;
         check.onchange = () => { if (check.checked) picks.set(agent.id, {mode:workspace?.selected ? 'read' : 'chat'}); else picks.delete(agent.id); renderInvite(); };
@@ -299,7 +307,9 @@
       ui.detail.textContent = info.reason || info.version || (optInRequired
         ? t('실험 기능입니다. 활성화하면 OpenCode CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.')
         : t('설치 및 로그인 상태를 확인해 주세요.'));
-      ui.enable.hidden = !optInRequired;
+      ui.enable.hidden = id !== 'opencode' || info.status !== 'experimental';
+      ui.enable.textContent = t(info.enabled === true ? '실험 기능 비활성화' : '실험 기능 활성화');
+      ui.enable.className = info.enabled === true ? 'secondary-button' : 'primary-button';
       ui.enable.disabled = !!progress.running;
       // The card already names the provider; the button says only what it does.
       ui.login.textContent = t(progress.running ? '진행 보기' : info.state === 'ready' ? '다시 로그인' : '로그인');
@@ -322,7 +332,8 @@
         const detail = el('p', null, 'muted'), actions = el('div', null, 'provider-account-actions');
         const enable = btn(t('실험 기능 활성화'), async () => {
           enable.disabled = true;
-          try { await activateProvider(id, true); await refreshProviders(true); }
+          const nextEnabled = cap(id).enabled !== true;
+          try { await activateProvider(id, nextEnabled); await refreshProviders(true); }
           finally { renderAccounts(); }
         }, 'primary-button');
         enable.id = 'account-' + id + '-enable'; enable.hidden = id !== 'opencode';
