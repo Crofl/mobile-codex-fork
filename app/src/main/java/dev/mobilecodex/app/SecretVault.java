@@ -59,8 +59,9 @@ final class SecretVault {
             Arrays.fill(plaintext, (byte) 0);
             return reference;
         } catch (GeneralSecurityException error) {
-            Arrays.fill(plaintext, (byte) 0);
             throw new IOException("Could not encrypt model-provider secret", error);
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
         }
     }
 
