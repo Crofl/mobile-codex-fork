@@ -1643,5 +1643,6 @@
   "모델 백엔드 설정": "Model backend settings",
   "실험 기능 · 비활성화됨": "Experimental · Disabled",
   "실험 기능 비활성화": "Disable experimental feature",
-  "{provider} 로그인": "{provider} sign-in"
+  "{provider} 로그인": "{provider} sign-in",
+  "사용": "Enable"
 }
