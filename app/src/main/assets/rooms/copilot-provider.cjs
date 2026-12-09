@@ -30,6 +30,7 @@ class CopilotProvider extends OpenCodeProvider {
     this.cap.models = [{ id: 'account-default', label: 'Copilot account default', efforts: [] }];
     this.cap.nativeApproval = true;
     this.cap.approval = 'android-approval';
+    this.cap.approvalModes = ['ask'];
   }
 
   // The local marker records a successful OAuth flow, not current token validity.
