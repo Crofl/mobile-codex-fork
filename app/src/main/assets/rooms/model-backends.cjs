@@ -56,7 +56,7 @@ function validateEndpoint(backendId, value) {
 
 function publicProfile(profile) {
   return Object.freeze({
-    id: profile.id, backendId: profile.backendId, label: profile.label,
+    contractVersion: MODEL_BACKEND_CONTRACT_VERSION, id: profile.id, backendId: profile.backendId, label: profile.label,
     endpoint: profile.endpoint, secretConfigured: !!profile.secretRef,
     enabled: profile.enabled !== false, createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
@@ -194,7 +194,7 @@ class ModelBackendManager {
     let secretRef = null;
     try {
       if (typeof apiKey === 'string' && apiKey.trim()) secretRef = await this.secrets.put('model-backend:' + id, apiKey.trim());
-      const profile = { id, backendId, label: String(label || descriptor.name).slice(0, 80), endpoint: normalizedEndpoint,
+      const profile = { contractVersion: MODEL_BACKEND_CONTRACT_VERSION, id, backendId, label: String(label || descriptor.name).slice(0, 80), endpoint: normalizedEndpoint,
         secretRef, enabled: enabled !== false, createdAt: this.clock(), updatedAt: this.clock() };
       await this._putProfile(profile);
       return publicProfile(profile);
