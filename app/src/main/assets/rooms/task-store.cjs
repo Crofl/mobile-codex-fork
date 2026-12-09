@@ -56,7 +56,31 @@ class TaskStore {
     catch { throw new TaskStoreError('task-store-corrupt', 'The task recovery store is unreadable.'); }
     if (!value || value.schemaVersion !== 1 || !Array.isArray(value.tasks))
       throw new TaskStoreError('task-store-corrupt', 'The task recovery store has an unsupported schema.');
-    return value.tasks.filter(task => task && typeof task.runId === 'string' && TASK_STATES.includes(task.state));
+    return value.tasks.filter(task => task && typeof task.runId === 'string'
+      && /^[A-Za-z0-9-]{1,64}$/.test(task.runId) && TASK_STATES.includes(task.state)).map(task => ({
+        schemaVersion: 1,
+        runId: task.runId,
+        sessionId: String(task.sessionId || '').slice(0, 80),
+        provider: String(task.provider || '').slice(0, 48),
+        memberId: String(task.memberId || '').slice(0, 80),
+        projectKey: String(task.projectKey || '').slice(0, 160),
+        mode: ['chat', 'read', 'write'].includes(task.mode) ? task.mode : 'chat',
+        nativeSession: String(task.nativeSession || '').slice(0, 160),
+        resumeSupported: task.resumeSupported === true,
+        state: task.state,
+        createdAt: Number.isFinite(task.createdAt) ? task.createdAt : this.clock(),
+        updatedAt: Number.isFinite(task.updatedAt) ? task.updatedAt : this.clock(),
+        events: Array.isArray(task.events) ? task.events.filter(event => event && ['queued','analyzing','planning','awaiting_approval','running','testing','cancelling','recovering','completed','failed','cancelled','tool','approval','session','status','recovered'].includes(event.kind))
+          .slice(-100).map(event => ({ kind: event.kind, at: Number.isFinite(event.at) ? event.at : this.clock() })) : [],
+        error: typeof task.error === 'string' ? redact(task.error).slice(0, 600) : '',
+        recovery: task.recovery && typeof task.recovery === 'object' ? {
+          previousState: TASK_STATES.includes(task.recovery.previousState) ? task.recovery.previousState : '',
+          resumeSupported: task.recovery.resumeSupported === true,
+          autoReplay: false,
+          mode: task.recovery.mode === 'remote-session-may-be-resumable' ? task.recovery.mode : 'context-only',
+          message: redact(String(task.recovery.message || '')).slice(0, 300),
+        } : null,
+      }));
   }
 
   _write() {
