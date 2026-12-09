@@ -392,7 +392,7 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
                 signed_out = runtime.copilot_probe(str(binary), env)
                 self.assertEqual((signed_out['state'], signed_out['auth']), ('login_required', 'signed_out'))
                 Path(directory, '.mobile-codex-login-ok').write_text('ok', encoding='utf-8')
-                ready = runtime.copilot_probe('/usr/bin/copilot', env)
+                ready = runtime.copilot_probe(str(binary), env)
                 self.assertEqual((ready['state'], ready['auth']), ('ready', 'signed_in'))
                 self.assertEqual(ready['models'][0]['id'], 'account-default')
                 self.assertFalse(ready['usageAvailable'])
