@@ -1,5 +1,8 @@
 {
-  "완료 {done}/{total}": "Completed {done}/{total}",
+  "실험 기능입니다. 활성화하면 OpenCode CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.": "Experimental feature. Enable it to install the OpenCode CLI and sign in with an official account.",
+  "실험 기능 활성화": "Enable experimental feature",
+  "Claude Code·Antigravity·OpenCode는 앱 내 Linux 환경 설치 및 활성화가 필요합니다.": "Claude Code, Antigravity, and OpenCode require the in-app Linux environment to be installed and enabled.",
+"완료 {done}/{total}": "Completed {done}/{total}",
   "AI 설정": "AI settings",
   "모델 목록 조회": "Fetch model list",
   "등록": "Pair",
