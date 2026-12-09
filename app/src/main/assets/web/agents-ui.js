@@ -1,10 +1,11 @@
 /* Invited agents: the + menu invite sheet, the right-hand participants panel and
-   the Claude Code / Antigravity account cards. The chat itself stays in app.js. */
+   provider account cards. The chat itself stays in app.js. */
 (() => {
   'use strict';
   const AGENTS = [
     {id:'claude', provider:'claude', name:'Claude', account:'Claude Code'},
     {id:'gemini', provider:'agy', name:'Gemini', account:'Antigravity (Gemini)'},
+    {id:'opencode', provider:'opencode', name:'OpenCode', account:'OpenCode'},
   ];
   const EFFORTS = {none:'None', minimal:'Minimal', low:'Light', medium:'Medium', high:'High', xhigh:'Extra High', max:'Max', ultra:'Ultra'};
   const MODES = [{id:'chat', label:'대화만'}, {id:'read', label:'프로젝트 읽기'}, {id:'write', label:'프로젝트 수정'}];
@@ -28,12 +29,39 @@
       return {model:pref.model||model?.id||'',effort:pref.effort|| (efforts.includes(model?.defaultEffort)?model.defaultEffort:efforts[0]||'')};
     };
     function mergeProviders(list) {
-      for (const p of list || []) { const at = catalog.findIndex(c => c.id === p.id); if (at < 0) catalog.push(p); else catalog[at] = p; }
+      for (const p of list || []) {
+        const at = catalog.findIndex(c => c.id === p.id);
+        if (at < 0) catalog.push(p); else catalog[at] = {...catalog[at], ...p};
+      }
       renderAccounts(); renderPanel(); if (!$('invite-dialog').hidden && $('invite-dialog').open) renderInvite();
+    }
+    const OPENCODE_OPT_IN_KEY = 'mobile-codex-opencode-enabled';
+    function opencodeOptInSaved() {
+      try { return localStorage.getItem(OPENCODE_OPT_IN_KEY) === '1'; } catch { return false; }
+    }
+    function saveOpenCodeOptIn(enabled) {
+      try { localStorage.setItem(OPENCODE_OPT_IN_KEY, enabled ? '1' : '0'); } catch {}
+    }
+    async function activateProvider(id, enabled = true) {
+      const result = await call('agents.provider.enable', {provider:id, enabled});
+      if (id === 'opencode') saveOpenCodeOptIn(enabled);
+      if (result?.provider) mergeProviders([result.provider]);
+      return result?.provider || null;
     }
     async function refreshProviders(force = false) {
       if (providerCheck) return providerCheck;
-      providerCheck = call('agents.providers.check', {force}).then(result => mergeProviders(result.providers)).catch(error => {
+      providerCheck = (async () => {
+        // Load descriptors first so the UI can show experimental providers even when disabled.
+        const summary = await call('agents.providers');
+        mergeProviders(summary.registry || []);
+        mergeProviders(summary.providers || []);
+        const openCode = (summary.registry || []).find(p => p.id === 'opencode');
+        if (opencodeOptInSaved() && openCode?.status === 'experimental' && openCode.enabled !== true) {
+          await activateProvider('opencode', true);
+        }
+        const checked = await call('agents.providers.check', {force});
+        mergeProviders(checked.providers || []);
+      })().catch(error => {
         for (const ui of accountCards.values()) { ui.status.textContent = t('상태 확인 실패'); ui.detail.textContent = error.message; }
         $('invite-status').textContent = error.message;
       }).finally(() => { providerCheck = null; renderAccounts(); });
@@ -243,7 +271,7 @@
     }
 
     // ---- Account cards and CLI setup (Settings → Account) ------------------------------
-    const providerIds = ['claude', 'agy'];
+    const providerIds = ['claude', 'agy', 'opencode'];
     function setupState(id) { if (!setupStates.has(id)) setupStates.set(id, {running:false, text:'', screen:null, loginLink:null, action:'login'}); return setupStates.get(id); }
     /** Claude's /usage rows are English sentences; name the common ones in the app's language. */
     function usageLabel(label) {
@@ -265,13 +293,20 @@
     }
     function renderAccounts() { for (const [id, ui] of accountCards) {
       const info = catalog.find(c => c.id === id) || {}, progress = setupState(id), name = accountName(id);
-      ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…') : PROVIDER_STATE[info.state] || '확인 전');
-      ui.detail.textContent = info.reason || info.version || t('설치 및 로그인 상태를 확인해 주세요.');
+      const optInRequired = id === 'opencode' && info.status === 'experimental' && info.enabled !== true;
+      ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…')
+        : optInRequired ? '실험 기능 · 비활성화됨' : PROVIDER_STATE[info.state] || '확인 전');
+      ui.detail.textContent = info.reason || info.version || (optInRequired
+        ? t('실험 기능입니다. 활성화하면 OpenCode CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.')
+        : t('설치 및 로그인 상태를 확인해 주세요.'));
+      ui.enable.hidden = !optInRequired;
+      ui.enable.disabled = !!progress.running;
       // The card already names the provider; the button says only what it does.
       ui.login.textContent = t(progress.running ? '진행 보기' : info.state === 'ready' ? '다시 로그인' : '로그인');
       ui.login.setAttribute('aria-label', name + ' ' + ui.login.textContent);
       ui.install.setAttribute('aria-label', name + ' ' + t('CLI 설치 / 업데이트'));
-      ui.login.disabled = !progress.running && info.state === 'missing'; ui.install.disabled = progress.running;
+      ui.login.disabled = !progress.running && (info.state === 'missing' || optInRequired);
+      ui.install.disabled = progress.running || optInRequired;
       ui.refresh.disabled = !!providerCheck || progress.running;
       ui.usage.replaceChildren(...usageRows(info).map(usageGauge)); ui.usage.hidden = !ui.usage.childElementCount;
     } }
@@ -285,13 +320,19 @@
         card.setAttribute('aria-labelledby', label.id);
         const refresh = btn(t('상태 확인'), () => refreshProviders(true)); refresh.setAttribute('aria-label', name + ' ' + t('상태 확인')); heading.append(copy, refresh);
         const detail = el('p', null, 'muted'), actions = el('div', null, 'provider-account-actions');
+        const enable = btn(t('실험 기능 활성화'), async () => {
+          enable.disabled = true;
+          try { await activateProvider(id, true); await refreshProviders(true); }
+          finally { renderAccounts(); }
+        }, 'primary-button');
+        enable.id = 'account-' + id + '-enable'; enable.hidden = id !== 'opencode';
         const login = btn(t('로그인'), () => setup(id, 'login'), 'primary-button'), install = btn(t('CLI 설치 / 업데이트'), () => setup(id, 'install'));
-        login.id = 'account-' + id + '-login'; install.id = 'account-' + id + '-install'; actions.append(login, install);
+        login.id = 'account-' + id + '-login'; install.id = 'account-' + id + '-install'; actions.append(enable, login, install);
         const usage = el('div', null, 'usage-limits provider-usage'); usage.id = 'account-' + id + '-usage'; usage.hidden = true;
-        card.append(heading, detail, usage, actions); container.append(card); accountCards.set(id, {status:state, detail, login, install, refresh, usage});
+        card.append(heading, detail, usage, actions); container.append(card); accountCards.set(id, {status:state, detail, enable, login, install, refresh, usage});
       }
       const prerequisite = el('div', null, 'provider-account-prerequisite');
-      prerequisite.append(el('p', t('Claude Code·Antigravity는 앱 내 Linux 환경 설치 및 활성화가 필요합니다.'), 'muted'), btn(t('Linux 환경 설정'), openLinuxSettings));
+      prerequisite.append(el('p', t('Claude Code·Antigravity·OpenCode는 앱 내 Linux 환경 설치 및 활성화가 필요합니다.'), 'muted'), btn(t('Linux 환경 설정'), openLinuxSettings));
       container.append(prerequisite); renderAccounts();
     }
     function setupDialog(label) {
