@@ -264,7 +264,7 @@ class ModelBackendManager {
     if (typeof modelId !== 'string' || !MODEL_ID.test(modelId)) throw new ModelBackendError('model-id-invalid', 'The model ID is invalid.');
     if (!Array.isArray(messages) || !messages.length || messages.length > 100) throw new ModelBackendError('messages-invalid', 'Provide between 1 and 100 messages.');
     const normalized = messages.map(message => {
-      if (!message || !['system', 'user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || message.content.length > 100000)
+      if (!message || !['system', 'user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || message.content.length > 200000)
         throw new ModelBackendError('messages-invalid', 'A chat message is invalid.');
       return { role: message.role, content: message.content };
     });
