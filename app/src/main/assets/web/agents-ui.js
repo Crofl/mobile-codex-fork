@@ -7,11 +7,12 @@
     {id:'gemini', provider:'agy', name:'Gemini', account:'Antigravity (Gemini)'},
     {id:'opencode', provider:'opencode', name:'OpenCode', account:'OpenCode'},
     {id:'copilot', provider:'copilot', name:'Copilot', account:'GitHub Copilot'},
+    {id:'model-api', provider:'model-api', name:'Model API', account:'Model API'},
   ];
   const EFFORTS = {none:'None', minimal:'Minimal', low:'Light', medium:'Medium', high:'High', xhigh:'Extra High', max:'Max', ultra:'Ultra'};
   const MODES = [{id:'chat', label:'대화만'}, {id:'read', label:'프로젝트 읽기'}, {id:'write', label:'프로젝트 수정'}];
   const PROVIDER_STATE = {ready:'연결됨', missing:'CLI 설치 필요', login_required:'로그인 필요', unverified:'상태 확인 불가', unavailable:'실행 확인 필요', unsupported:'업데이트 필요', unchecked:'확인 전', installing:'설치 중…', login:'로그인 진행 중…'};
-  window.MobileCodexAgents = { init({call, getState, toast, show, close, closeAddMenu, closeFilePanel, openAccounts, openLinuxSettings, usageGauge, usageTime, getCharacters, characterIcon, agentAvatar}) {
+  window.MobileCodexAgents = { init({call, getState, toast, show, close, closeAddMenu, closeFilePanel, openAccounts, openModels, openLinuxSettings, usageGauge, usageTime, getCharacters, characterIcon, agentAvatar}) {
     const t = window.MobileCodexLocale?.t || (text => text);
     const $ = id => document.getElementById(id);
     const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -172,11 +173,13 @@
       const chosen = available.find(m => m.id === (agent.model || model.value)), values = chosen?.efforts || [];
       const effort = select(effortOptions(values, agent.provider === 'agy' ? '모델별 설정에 포함' : chosen?.effortSupported === false ? '추론 강도 조절 미지원' : '추론 설정 정보 없음'), agent.effort, agent.name + ' ' + t('추론'));
       effort.disabled = !values.length;
-      const mode = select(MODES.map(m => ({id:m.id, label:t(m.label)})), agent.mode || 'chat', agent.name + ' ' + t('권한'));
+      const allowedModes = Array.isArray(info.modes) && info.modes.length ? MODES.filter(m => info.modes.includes(m.id)) : MODES;
+      const mode = select(allowedModes.map(m => ({id:m.id, label:t(m.label)})), allowedModes.some(m => m.id === agent.mode) ? agent.mode : 'chat', agent.name + ' ' + t('권한'));
+      const supportedApprovalModes = Array.isArray(info.approvalModes) ? info.approvalModes : ['ask','allow-all'];
       const approvalOptions = [{id:'ask', label:t('승인 받기')}];
       if (agent.provider === 'claude' && info.state === 'ready' && info.nativeAutoReview && !info.autoReviewUnavailableModels?.includes(agent.model))
         approvalOptions.push({id:'auto-review', label:t('자동 검토')});
-      approvalOptions.push({id:'allow-all', label:t('모두 허용')});
+      if (supportedApprovalModes.includes('allow-all')) approvalOptions.push({id:'allow-all', label:t('모두 허용')});
       const approvalValue = agent.approvalMode || 'ask', supported = approvalOptions.some(o => o.id === approvalValue);
       if (!supported) approvalOptions.unshift({id:'', label:t('승인 방식 선택')});
       const approval = select(approvalOptions, supported ? approvalValue : '', agent.name + ' ' + t('승인 방식'));
@@ -196,7 +199,7 @@
       if(agent.alias)box.append(el('small','@'+agent.alias,'muted'));
       box.append(field(t('추론'),effort),field(t('권한'),mode),field(t('승인 방식'),approval));
       box.append(field(t('캐릭터'),character));
-      if (info.state && info.state !== 'ready') box.append(el('p', t(PROVIDER_STATE[info.state] || '확인 전') + (info.reason ? ' · ' + info.reason : ''), 'agent-warning'), btn(t('계정 연결'), openAccounts));
+      if (info.state && info.state !== 'ready') box.append(el('p', t(PROVIDER_STATE[info.state] || '확인 전') + (info.reason ? ' · ' + info.reason : ''), 'agent-warning'), btn(t(agent.provider === 'model-api' ? '모델 백엔드 설정' : '계정 연결'), agent.provider === 'model-api' ? openModels : openAccounts));
       box.append(remove);
       return box;
     }
@@ -253,9 +256,10 @@
         const copy = el('span', null, 'agent-copy');
         copy.append(el('strong',getState().providerDefaults?.[agent.provider]?.name||agent.name), el('small', inside ? t('대화에 참여 중') : ready ? (defaultsFor(agent.id).model||t('모델 목록 조회 필요')) : t(providerCheck && !info.state ? '상태 확인 중…' : PROVIDER_STATE[info.state] || '확인 전')));
         label.append(check, avatar(agent.id, agent.name), copy); row.append(label);
-        if (!ready && !inside) row.append(btn(t('계정 연결'), () => { close('invite-dialog'); openAccounts(); }, 'secondary-button invite-connect'));
+        if (!ready && !inside) row.append(btn(t(agent.provider === 'model-api' ? '모델 백엔드 설정' : '계정 연결'), () => { close('invite-dialog'); (agent.provider === 'model-api' ? openModels : openAccounts)(); }, 'secondary-button invite-connect'));
         if (pick) {
-          const mode = select(MODES.map(m => ({id:m.id, label:t(m.label)})), pick.mode, agent.name + ' ' + t('권한'));
+          const allowedModes = Array.isArray(info.modes) && info.modes.length ? MODES.filter(m => info.modes.includes(m.id)) : MODES;
+          const mode = select(allowedModes.map(m => ({id:m.id, label:t(m.label)})), allowedModes.some(m => m.id === pick.mode) ? pick.mode : 'chat', agent.name + ' ' + t('권한'));
           mode.onchange = () => { pick.mode = mode.value; };
           row.append(field(t('권한'), mode));
           if (pick.mode !== 'chat' && !workspace?.selected) row.append(el('p', t('작업 폴더를 선택해야 파일 권한을 쓸 수 있습니다.'), 'agent-warning'));
