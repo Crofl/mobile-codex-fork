@@ -20,6 +20,20 @@ test('Android packages model backend runtime and routes secrets through native K
   assert.ok(service.includes("host('secret'"));
 });
 
+test('Codex saved profiles use the Keystore vault instead of plaintext auth.json snapshots', () => {
+  const root = path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app');
+  const profiles = fs.readFileSync(path.join(root, 'AccountProfiles.java'), 'utf8');
+  const vault = fs.readFileSync(path.join(root, 'SecretVault.java'), 'utf8');
+  assert.ok(profiles.includes('new VaultStore(new SecretVault(filesDir))'));
+  assert.ok(profiles.includes('secrets.put("codex-profile:"'));
+  assert.ok(profiles.includes('secrets.get(secretRef)'));
+  assert.ok(profiles.includes('"secretRef", secretRef'));
+  assert.ok(!profiles.includes('copyAtomic(source, new File(directory, AUTH))'));
+  assert.ok(!profiles.includes('new File(directory, AUTH)'));
+  assert.ok(vault.includes('mobile-codex-account-secrets-v1'));
+  assert.ok(vault.includes('AES/GCM/NoPadding'));
+});
+
 test('model backend management RPCs are allowlisted but secret reads are not WebView actions', () => {
   const engine = fs.readFileSync(path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app/Engine.java'), 'utf8');
   for (const action of ['models.backends','models.profiles.list','models.profile.create','models.profile.delete','models.catalog'])
