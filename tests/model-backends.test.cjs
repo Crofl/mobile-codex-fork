@@ -74,14 +74,14 @@ test('file profile store persists only non-secret metadata and rejects corrupt d
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('model backend profiles are capped at 100', async () => {
+test('model backend profiles have no application-defined count cap', async () => {
   const { secretStore } = stores();
   const manager = new ModelBackendManager({ secretStore });
-  for (let index = 0; index < 100; index++) {
+  for (let index = 0; index < 128; index++) {
     await manager.createProfile({ id: 'ol-' + index, backendId: 'ollama' });
   }
-  await assert.rejects(manager.createProfile({ id: 'ol-overflow', backendId: 'ollama' }), { code: 'profile-limit' });
-  assert.equal((await manager.listProfiles()).length, 100);
+  await manager.createProfile({ id: 'ol-129', backendId: 'ollama' });
+  assert.equal((await manager.listProfiles()).length, 129);
 });
 
 test('Gemini catalog uses the API-key header and only lists generation-capable models', async () => {
