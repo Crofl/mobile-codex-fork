@@ -7,6 +7,8 @@ const {OpenCodeProvider}=require('./opencode-provider.cjs');
 const {CopilotProvider}=require('./copilot-provider.cjs');
 const {ProviderRouter}=require('./provider-router.cjs');
 const {redact}=require('./redact.cjs');
+const path=require('node:path');
+const {ModelBackendManager,FileProfileStore,BACKENDS}=require('./model-backends.cjs');
 const pending=new Map();let seq=0,closed=false;
 const write=value=>{if(!closed)process.stdout.write(JSON.stringify(value)+'\n');};
 const emit=(method,params)=>write({method,params});
@@ -17,6 +19,14 @@ const host=(method,params)=>new Promise((resolve,reject)=>{
   write({id,method:'host.'+method,params});
 });
 const root=process.argv[2];
+const modelBackends=new ModelBackendManager({
+  secretStore:{
+    put:async(name,value)=>(await host('secret',{operation:'put',name,value})).ref,
+    get:async(ref)=>(await host('secret',{operation:'get',ref})).value,
+    delete:async(ref)=>host('secret',{operation:'delete',ref}),
+  },
+  profileStore:new FileProfileStore(path.join(root,'model-backends','profiles.json')),
+});
 const router=new ProviderRouter({create:descriptor=>{
   if(descriptor.adapter==='cli')return new CliProvider(descriptor.id,{root,host,emit});
   if(descriptor.adapter==='acp'&&descriptor.id==='opencode')return new OpenCodeProvider({root,host,emit});
@@ -80,6 +90,11 @@ async function action(method,p={}) {
       emit('agents.providers', {providers:[provider]});
       return {provider};
     }
+    case 'models.backends':return {backends:BACKENDS.map(item=>({...item}))};
+    case 'models.profiles.list':return {profiles:await modelBackends.listProfiles()};
+    case 'models.profile.create':return {profile:await modelBackends.createProfile(p)};
+    case 'models.profile.delete':return await modelBackends.removeProfile(String(p.id||''));
+    case 'models.catalog':return {models:await modelBackends.listModels(String(p.profileId||''),{force:p.force===true})};
     case 'agents.providers':return {providers:router.active().map(a=>a.cap),registry:router.describe()};
     case 'agents.providers.check': {
       // One at a time: PRoot CLIs started together slow each other past their time limits.
