@@ -1,6 +1,6 @@
 # App updates and releases
 
-현재 배포 중인 앱 버전과 기기 검증 범위는 [최신 공개 릴리즈](https://github.com/nokryong/mobile-codex/releases/latest)에서 확인하세요.
+현재 배포 중인 앱 버전과 기기 검증 범위는 [최신 공개 릴리즈](https://github.com/Crofl/mobile-codex-fork/releases/latest)에서 확인하세요.
 
 **설정 → 업데이트**에서 현재 버전, 배포 저장소, 시험판 포함 여부를 확인하고 **업데이트 확인**을 누릅니다. 새 버전이 있으면 다운로드 크기·릴리스 설명을 읽고 **다운로드**합니다. 진행 중 취소할 수 있고, 완료 후 **업데이트 설치**로 Android 설치 확인 화면을 엽니다. 앱을 종료하거나 기기가 다운로드를 중단하면 남은 부분 파일을 다음 실행에서 정리하며, 처음부터 다시 다운로드할 수 있습니다. 완료한 APK는 보관하고 설치 전에 다시 검증합니다.
 
@@ -8,7 +8,7 @@
 
 ## Release source
 
-기본 조회 대상은 공개 저장소 `nokryong/mobile-codex`입니다. 로그인 토큰 없이 GitHub Releases API의 최근 20개 릴리스를 확인합니다. 저장소를 `소유자/저장소` 형식으로 변경할 수 있으며, 변경하면 이전 저장소의 설치 후보를 해제합니다. 앱 시작 시에는 저장된 상태·현재 버전만 읽습니다. 사용자 요청 없이 릴리스를 조회하거나 APK를 다운로드하지 않습니다.
+기본 조회 대상은 공개 저장소 `Crofl/mobile-codex-fork`입니다. 로그인 토큰 없이 GitHub Releases API의 최근 20개 릴리스를 확인합니다. 저장소를 `소유자/저장소` 형식으로 변경할 수 있으며, 변경하면 이전 저장소의 설치 후보를 해제합니다. 앱 시작 시에는 저장된 상태·현재 버전만 읽습니다. 사용자 요청 없이 릴리스를 조회하거나 APK를 다운로드하지 않습니다.
 
 지원하는 APK 파일 이름 형식은 `mobile-codex-<version>-arm64.apk`입니다. 버전은 숫자로 비교하고 `alpha`, `beta`, `rc` 및 번호를 지원합니다. GitHub 자산의 `digest`에 SHA-256이 있어야 하고, 파일 크기는 2 GiB 이하여야 합니다. ZIP 묶음, 다른 아키텍처, 초안 릴리스, 해시 없는 자산은 설치 후보로 삼지 않습니다. 시험판 제외 설정이면 시험판 릴리스와 시험판 APK 이름을 모두 제외합니다. 접근 거부·조회 한도·응답 오류·적합한 자산 없음은 최신 버전이라는 뜻으로 표시하지 않습니다.
 
@@ -37,28 +37,35 @@ main CI는 APK·체크섬·메타데이터와 대응 소스·라이선스를 버
 
 ## Actions signing
 
-`main`의 push 및 수동 실행은 저장소 Secret **`MOBILE_CODEX_SIGNING_JSON`**을 사용합니다. 테스트 후 APK를 기존 키로 다시 서명하고, 아래의 고정 인증서 SHA-256과 일치하는지 확인한 뒤 APK와 업데이트 메타데이터를 생성합니다.
+Fork ini menggunakan **kunci rilis milik pemilik fork sendiri**. Kunci upstream tidak boleh disalin atau diasumsikan kompatibel. Saat ini Secret signing belum dikonfigurasi dan `tools/release-policy.json` masih memiliki `signingCertificateSha256: []`; karena itu workflow hanya mengunggah APK uji dan **belum menerbitkan GitHub Release**.
 
-```text
-f9a8d59abf5ab33b44879ade1b9500c385b2cf03e1cb17f94936eadb85337bd7
-```
+Untuk mengaktifkan rilis resmi:
 
-Secret 값은 다음 필드가 있는 JSON입니다. `keystoreBase64`는 기존 키스토어 파일 바이트를 Base64로 인코딩한 값이며, 나머지는 해당 키의 자격증명입니다. 예시 자리표시자를 실제 값으로 바꿔 저장소의 **Settings → Secrets and variables → Actions → New repository secret**에 등록합니다.
+1. Buat atau tentukan satu keystore rilis khusus fork di lingkungan tepercaya. Jika aplikasi fork sudah pernah dipasang pada perangkat pengguna, kunci harus cocok dengan sertifikat instalasi tersebut agar pembaruan dapat mempertahankan data aplikasi.
+2. Simpan JSON berisi `keystoreBase64`, `keyAlias`, `storePassword`, dan `keyPassword` sebagai GitHub Actions repository secret bernama **`MOBILE_CODEX_FORK_SIGNING_JSON`** (Settings → Secrets and variables → Actions). Jangan mengirim keystore, JSON, atau password melalui chat, commit, artifact, atau log.
+3. Lakukan bootstrap fingerprint sertifikat pertama kali di mesin tepercaya yang memiliki Android Build Tools. Script membaca secret dari environment `MOBILE_CODEX_FORK_SIGNING_JSON`, menandatangani APK, memverifikasi sertifikat, lalu opsi `--bootstrap-pin` menulis fingerprint pertama ke `tools/release-policy.json` hanya jika daftar pin masih kosong. Tinjau dan commit perubahan fingerprint tersebut sebelum mengaktifkan publikasi.
+4. Setelah pin tersedia, workflow memverifikasi setiap APK terhadap fingerprint yang dipatok. Secret hilang/salah, sertifikat tidak cocok, atau proses signing gagal akan menghentikan publikasi; tidak ada fallback ke debug key atau kunci upstream.
+
+Contoh bentuk secret (gunakan nilai asli hanya di pengelola secret, bukan di file repo):
 
 ```json
 {
-  "keystoreBase64": "<base64-encoded existing keystore>",
-  "keyAlias": "<existing alias>",
-  "storePassword": "<existing store password>",
-  "keyPassword": "<existing key password>"
+  "keystoreBase64": "<base64 keystore fork>",
+  "keyAlias": "<alias>",
+  "storePassword": "<password keystore>",
+  "keyPassword": "<password key>"
 }
 ```
 
-키와 이 JSON은 Git·Actions 캐시·Artifacts에 넣지 않습니다. 서명 단계에서만 Secret을 전달하며, 키 파일은 checkout 밖의 임시 디렉터리에 권한 0600으로 생성하고 성공·실패 시 모두 정리합니다. 비밀번호는 명령줄 인수가 아닌 환경 변수로 전달합니다. 공개 로그에는 인증서 지문만 출력합니다.
+Bootstrap lokal (jalankan hanya setelah APK release dibangun dan secret dimasukkan secara aman ke environment):
 
-Secret 누락·형식 오류·서명 오류·인증서 불일치는 빌드 실패로 처리하며 다른 키로 자동 대체하지 않습니다. `pull_request` 실행은 Secret을 전달받지 않고 빌드·테스트만 수행하며 설치용 APK를 업로드하지 않습니다. 기존 키를 사용하는 배포는 검토 후 `main`에 반영한 코드에 한정합니다.
+```sh
+python3 tools/sign_ci_apk.py --bootstrap-pin \
+  --apk app/build/outputs/apk/release/app-release-unsigned.apk \
+  --build-tools "$ANDROID_HOME/build-tools/35.0.0"
+```
 
-키가 맞아도 설치된 앱의 패키지명·버전 조건이 맞아야 합니다. 이 설정은 초기 버전의 다른 패키지명을 되돌리거나 과거 임시 debug 키로 설치한 앱을 자동 이전하지 않습니다.
+Script membuat file keystore sementara di luar checkout, membatasi aksesnya, memverifikasi tanda tangan dan alignment, lalu membersihkan file sementara. Jangan menyimpan secret atau keystore di repository. Setelah fingerprint dipatok, jalankan signing normal tanpa `--bootstrap-pin`.
 
 ## Tests and physical-device limits
 
@@ -68,16 +75,16 @@ Secret 누락·형식 오류·서명 오류·인증서 불일치는 빌드 실�
 
 References: [GitHub release assets](https://docs.github.com/en/rest/releases/assets), [Android PackageManager](https://developer.android.com/reference/android/content/pm/PackageManager), [Android FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider).
 
-## Automatic releases (0.1.12+)
+## Automatic releases
 
-`main` push/manual builds publish a new GitHub Release after UI/Python/Android checks, original-key signing, APK metadata verification, and source collection succeed. The workflow needs `contents: write`. Pull requests do not publish. `tools/publish_release.py` first creates a draft, uploads the APK, SHA-256, update JSON, GPL license, notices, and corresponding developer-tool sources, verifies asset names/sizes, then publishes. Alpha/beta/RC versions are marked as prereleases.
+Push ke `main` hanya menerbitkan GitHub Release jika secret signing khusus fork tersedia, fingerprint sertifikat sudah dipatok, seluruh pemeriksaan lulus, APK berhasil ditandatangani dan diverifikasi, serta metadata dan sumber tool yang sesuai berhasil disiapkan. Jika secret belum tersedia, workflow tetap membangun APK debug dan release unsigned untuk pengujian, lalu mengunggah artifact `mobile-codex-test-apk` selama 7 hari; tahap signing, persiapan update, dan publikasi dilewati. Eksekusi `apk_only` manual juga hanya menghasilkan artifact uji.
 
-Published assets are immutable in this workflow: an existing version is skipped, not overwritten. Increment **both** `versionName` and `versionCode` in `app/build.gradle` (and matching npm metadata) before the next release. A rerun can finish an incomplete draft only for the same commit. Failed signing/build/upload steps never expose a partially uploaded public release. Public releases support the in-app updater; private-repository releases still require GitHub authentication to download and are not a supported in-app update source.
+Rilis resmi berisi APK, SHA-256, update JSON, LICENSE, notices, dan sumber developer tools yang sesuai. `tools/publish_release.py` memvalidasi aset, membuat draft, mengunggah dan memverifikasi aset, lalu memublikasikan rilis. Versi yang sudah dipublikasikan tidak ditimpa. Naikkan **`versionName` dan `versionCode`** di `app/build.gradle` (serta metadata npm yang relevan) sebelum rilis berikutnya. Pull request tidak menerbitkan rilis. Hanya GitHub Releases publik yang didukung updater tanpa autentikasi; rilis dari repository privat bukan sumber update dalam aplikasi.
 
-## Public and private releases (0.2.4+)
+## Fork release channel
 
-`nokryong/mobile-codex` and `SeeUSoon93/mobile-codex` are independent repositories with the same intended source tree on `main`. Commit IDs can differ because each preserves its own history. Each repository runs its own checks, builds and signs its APK, and publishes its own versioned release. Neither workflow waits for or copies the other repository's release. Both use the nokryong-owned OAuth app through the public `MOBILE_CODEX_GITHUB_CLIENT_ID` Actions variable; a separate OAuth app is not required for the private repository.
+Updater aplikasi fork diarahkan secara default ke repository publik `Crofl/mobile-codex-fork`. Repository upstream tetap merupakan sumber pengembangan yang terpisah; rilis upstream tidak otomatis menjadi rilis fork dan tidak boleh dianggap kompatibel secara tanda tangan. Fork memiliki versioning, release assets, dan kunci signing sendiri.
 
-Use the same version metadata and feature release notes in both repositories. The generated build-commit footer identifies each repository's own commit. Before reporting completion, compare the source trees and tag targets, confirm both workflows succeeded, and validate each release's six assets against its own manifest, checksum and expected signing certificate. Independently built APK bytes can differ because the source commit is embedded in the app. APK-only builds and pull requests do not publish releases. Never overwrite an already published version.
+Sebelum menyatakan updater siap, pastikan GitHub Release publik fork benar-benar tersedia, berisi APK dengan nama dan metadata yang didukung updater, SHA-256 asset cocok, serta sertifikat APK cocok dengan pin `tools/release-policy.json`. Selama signing belum disiapkan, pengguna hanya dapat mengambil artifact uji dari GitHub Actions; menu updater belum memiliki rilis fork untuk diunduh.
 
-Rollback preserves app data: stop publication before a failed gate and fix forward with a higher versionCode after a published release. Do not uninstall, downgrade the installed data format, force-reset main, overwrite released assets, or delete migration backups as a rollback shortcut. For a project-state problem, retain the app's pre-migration registry/session backups and diagnose against copies before any user-approved restore.
+Rollback mempertahankan data aplikasi: hentikan publikasi pada gate yang gagal dan perbaiki dengan versi lebih tinggi setelah rilis terbit. Jangan menghapus aplikasi, menurunkan format data, memaksa reset branch utama, menimpa aset rilis, atau menghapus backup migrasi sebagai jalan pintas rollback. Untuk masalah status proyek, pertahankan backup registry/sesi sebelum migrasi dan diagnosis salinannya sebelum pemulihan yang disetujui pengguna.
