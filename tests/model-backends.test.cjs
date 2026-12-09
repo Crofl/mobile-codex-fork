@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ModelBackendManager, ModelBackendError, validateEndpoint } = require('../app/src/main/assets/rooms/model-backends.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { ModelBackendManager, FileProfileStore, validateEndpoint } = require('../app/src/main/assets/rooms/model-backends.cjs');
 
 function stores() {
   const values = new Map();
@@ -36,6 +39,22 @@ test('profiles store API keys only in the secret store and expose safe metadata'
   assert.equal(values.get('ref-model-backend:gr1'), 'secret-value');
   await manager.removeProfile('gr1');
   assert.equal(values.size, 0);
+});
+
+test('file profile store persists only non-secret metadata and rejects corrupt data', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mobile-model-profiles-'));
+  const file = path.join(directory, 'profiles.json');
+  try {
+    const store = new FileProfileStore(file);
+    await store.put({ id: 'gr1', backendId: 'groq', label: 'Groq', endpoint: 'https://api.groq.com/openai/v1',
+      secretRef: 'opaque-secret-reference', enabled: true, createdAt: 1, updatedAt: 1 });
+    const contents = fs.readFileSync(file, 'utf8');
+    assert.equal(contents.includes('secret-value'), false);
+    assert.equal((await store.get('gr1')).secretRef, 'opaque-secret-reference');
+    assert.equal(fs.statSync(file).mode & 0o077, 0);
+    fs.writeFileSync(file, '{broken');
+    await assert.rejects(store.list(), { code: 'profile-store-corrupt' });
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('Gemini catalog uses the API-key header and only lists generation-capable models', async () => {
