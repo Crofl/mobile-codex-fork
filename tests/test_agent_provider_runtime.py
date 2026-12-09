@@ -380,17 +380,17 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         with self.assertRaises(ValueError):
             runtime.copilot_acp_arguments('copilot')
         with self.assertRaises(ValueError):
-            runtime.copilot_acp_arguments('/tmp/copilot\\0bad')
+            runtime.copilot_acp_arguments('/tmp/copilot' + chr(0) + 'bad')
 
     def test_copilot_probe_uses_only_login_marker_and_never_parses_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
             env = {'COPILOT_HOME': directory}
             binary = Path(directory) / 'copilot'
-            binary.write_text('#!/bin/sh\\n', encoding='utf-8')
-            with patch.object(runtime, 'capture', return_value=(0, '1.2.3\\n', '')):
-                signed_out = runtime.copilot_probe('/usr/bin/copilot', env)
+            binary.write_text('#!/bin/sh', encoding='utf-8')
+            with patch.object(runtime, 'capture', return_value=(0, '1.2.3', '')):
+                signed_out = runtime.copilot_probe(str(binary), env)
                 self.assertEqual((signed_out['state'], signed_out['auth']), ('login_required', 'signed_out'))
-                Path(directory, '.mobile-codex-login-ok').write_text('ok\\n', encoding='utf-8')
+                Path(directory, '.mobile-codex-login-ok').write_text('ok', encoding='utf-8')
                 ready = runtime.copilot_probe('/usr/bin/copilot', env)
                 self.assertEqual((ready['state'], ready['auth']), ('ready', 'signed_in'))
                 self.assertEqual(ready['models'][0]['id'], 'account-default')
