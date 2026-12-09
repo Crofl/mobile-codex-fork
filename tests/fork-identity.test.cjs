@@ -13,11 +13,11 @@ test('fork has a distinct Android package and app label', () => {
   assert.doesNotMatch(gradle, /applicationId 'dev\.mobilecodex\.app'/);
 });
 
-test('fork updater has no upstream repository default', () => {
+test('fork updater defaults to its own release repository', () => {
   const java = read('app/src/main/java/dev/mobilecodex/app/AppUpdates.java');
   const html = read('app/src/main/assets/web/index.html');
-  assert.match(java, /prefs\.getString\("repository",""\)/);
-  assert.match(html, /id="update-repository"[^>]*value=""/);
+  assert.match(java, /DEFAULT_RELEASE_REPOSITORY="Crofl\/mobile-codex-fork"/);
+  assert.match(html, /id="update-repository"[^>]*placeholder="pemilik\/repo-fork"/);
   assert.doesNotMatch(html, /id="update-repository"[^>]*value="nokryong\/mobile-codex"/);
 });
 
