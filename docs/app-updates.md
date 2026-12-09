@@ -1,6 +1,6 @@
 # App updates and releases
 
-현재 배포 중인 앱 버전과 기기 검증 범위는 [최신 공개 릴리즈](https://github.com/Crofl/mobile-codex-fork/releases/latest)에서 확인하세요.
+fork의 공개 배포 버전과 기기 검증 범위는 [GitHub Releases](https://github.com/Crofl/mobile-codex-fork/releases)에서 확인하세요. 현재 fork에는 공개 릴리스가 없을 수 있으며, signing 설정 전에는 updater에서 설치할 업데이트가 제공되지 않습니다.
 
 **설정 → 업데이트**에서 현재 버전, 배포 저장소, 시험판 포함 여부를 확인하고 **업데이트 확인**을 누릅니다. 새 버전이 있으면 다운로드 크기·릴리스 설명을 읽고 **다운로드**합니다. 진행 중 취소할 수 있고, 완료 후 **업데이트 설치**로 Android 설치 확인 화면을 엽니다. 앱을 종료하거나 기기가 다운로드를 중단하면 남은 부분 파일을 다음 실행에서 정리하며, 처음부터 다시 다운로드할 수 있습니다. 완료한 APK는 보관하고 설치 전에 다시 검증합니다.
 
@@ -25,7 +25,7 @@
 
 ## Preparing a release
 
-기존 서명 환경 변수로 APK를 빌드합니다. 기존 설치와 같은 키 또는 Android가 인정하는 올바른 키 회전이 필요합니다. debug CI 키를 배포 키라고 간주하면 안 됩니다. 키를 생성·교체하거나 소스 저장소에 올리지 마세요.
+전용 fork release keystore로 서명한 APK만 업데이트 패키지로 준비할 수 있습니다. 기존 설치와 같은 키 또는 Android가 인정하는 올바른 키 회전이 필요합니다. Debug CI 키를 배포 키라고 간주하면 안 됩니다. 키를 생성·교체하거나 소스 저장소에 올리지 마세요. Signing 설정과 fingerprint pinning 절차는 아래 **Actions signing**을 따르세요.
 
 ```sh
 python3 tools/prepare_update_release.py --build-tools "$ANDROID_HOME/build-tools/35.0.0"
@@ -33,7 +33,7 @@ python3 tools/prepare_update_release.py --build-tools "$ANDROID_HOME/build-tools
 
 스크립트는 Android `apksigner verify` 성공 후 `aapt2`에서 실제 앱 ID·버전·ABI를 읽고 이름 있는 APK, `.sha256`, `mobile-codex-update.json`을 `artifacts/update`에 만듭니다. JSON은 버전·크기·해시·공개 서명 인증서 지문을 기록합니다. 앱의 다운로드 검증은 GitHub 자산의 `digest`를 사용합니다.
 
-main CI는 APK·체크섬·메타데이터와 대응 소스·라이선스를 버전별 GitHub Release에 함께 게시하며, 일반 배포에서 같은 APK를 Actions 산출물로 중복 업로드하지 않습니다. `apk_only` 수동 실행만 **mobile-codex-test-apk** 산출물을 7일간 보관하고 릴리스를 게시하지 않습니다. `prepare_update_release.py`는 파일 준비를, `publish_release.py`는 업로드와 게시를 담당합니다. `docs/releases/<version>.md`의 설명을 릴리스 본문 앞에 넣으므로 버전을 올릴 때 해당 문서도 함께 작성합니다.
+Signing secret과 fingerprint pin이 준비된 main 빌드만 APK·체크섬·메타데이터와 대응 소스·라이선스를 버전별 GitHub Release에 게시합니다. Signing 설정 전 main 빌드는 Debug APK 및 unsigned Release APK를 **mobile-codex-test-apk** artifact로 7일간 보관하며, `apk_only` 수동 실행도 릴리스를 게시하지 않습니다. `prepare_update_release.py`는 파일 준비를, `publish_release.py`는 업로드와 게시를 담당합니다. `docs/releases/<version>.md`의 설명을 릴리스 본문 앞에 넣으므로 버전을 올릴 때 해당 문서도 함께 작성합니다.
 
 ## Actions signing
 
@@ -69,7 +69,7 @@ Script membuat file keystore sementara di luar checkout, membatasi aksesnya, mem
 
 ## Tests and physical-device limits
 
-자동 검사: 숫자/시험판 버전 정렬, 다른 저장소 URL·잘못된 해시·초안 제외, 스트림 크기·해시·취소, 패키지·버전·서명 정책, 모의 PackageManager의 APK 검사, 변조 후 설치 거부, 설치 중 파일 변경 방지, 다운로드 복구, FileProvider 경로 범위, 설정 변경 중 결과 경합, 명시적 설치 클릭, 진행 상태·오류 텍스트 표시. CI에서 실제 산출 APK에 `apksigner verify`를 실행합니다.
+자동 검사: 숫자/시험판 버전 정렬, 다른 저장소 URL·잘못된 해시·초안 제외, 스트림 크기·해시·취소, 패키지·버전·서명 정책, 모의 PackageManager의 APK 검사, 변조 후 설치 거부, 설치 중 파일 변경 방지, 다운로드 복구, FileProvider 경로 범위, 설정 변경 중 결과 경합, 명시적 설치 클릭, 진행 상태·오류 텍스트 표시. 공식 release gate에서는 서명된 APK에 `apksigner verify`와 pinned certificate 검사를 실행합니다. Signing 설정 전의 unsigned test APK는 이 release 검증을 통과한 배포 APK가 아닙니다.
 
 실기기 미확인: 삼성 설치 허용 화면, 설치 취소·재시도, 같은 키로 서명한 두 버전 사이의 실제 업데이트와 로그인·대화 유지, 실제 서명키 회전, 다운로드 중 앱 종료·저장 공간 부족. 모의 패키지 검사 성공은 이 실기기 검증을 대체하지 않습니다.
 
