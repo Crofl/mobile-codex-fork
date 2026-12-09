@@ -63,7 +63,7 @@ class ProviderRouter {
     if (typeof enabled !== 'boolean') throw new ProviderError('provider-flag-invalid', 'enabled must be a boolean');
     const descriptor = registry.find(id, this.list);
     if (!descriptor) throw new ProviderError('provider-unknown', '지원하지 않는 에이전트입니다.');
-    if (descriptor.status !== 'experimental' || descriptor.enabledByDefault === true || !descriptor.adapter)
+    if (descriptor.status !== 'experimental' || descriptor.enabledByDefault !== false || !descriptor.adapter)
       throw new ProviderError('provider-opt-in-not-allowed', '이 공급자는 실험적 선택 활성화를 지원하지 않습니다.');
     if (enabled) {
       if (!this.adapters.has(id)) this.adapters.set(id, assertAdapter(this.create(descriptor), id));
