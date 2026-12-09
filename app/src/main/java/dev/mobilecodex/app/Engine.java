@@ -1003,9 +1003,10 @@ public final class Engine {
             } catch (Exception error) { reply.complete(null, unwrap(error)); }
             return;
         }
-        if (action.startsWith("agents.")) {
-            // Native run/stop RPCs are internal; the WebView only requests catalog/setup operations.
-            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop").contains(action)){
+        if (action.startsWith("agents.") || action.startsWith("models.")) {
+            // Provider/model catalog and setup operations are explicitly allowlisted.
+            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop",
+                    "models.backends","models.profiles.list","models.profile.create","models.profile.delete","models.catalog").contains(action)){
                 reply.complete(null,new IOException(t("지원하지 않는 에이전트 요청입니다.")));return;
             }
             agentRequests.incrementAndGet();
