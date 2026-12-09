@@ -12,7 +12,7 @@ Commit `7f46530` is the unmodified 0.4.8 baseline; subsequent commits contain th
 | 1 Audit | Done (Node and affected Java) | See 01-baseline-and-audit.md. |
 | 2 Provider matrix | Preliminary | Desk research only. Needs owner sign-off. See 02-provider-matrix.md. |
 | 3 Provider contract and registry | Done in Node | Registry, router, and contract are in place. One dummy provider runs through the same flow in tests. Codex stays outside the registry because it is driven by the Java app-server. |
-| 4 OpenAI/Codex multi-account | Partial | Existing isolated profile snapshots and atomic switching are preserved; the fork enforces the agreed 7-profile cap. Full device validation remains pending. |
+| 4 OpenAI/Codex multi-account | Partial | Existing isolated profile snapshots and atomic switching are preserved; the fork imposes no fixed profile-count cap. Full device validation remains pending. |
 | 5 Google multi-account | Blocked | Not implemented. Google's terms for third-party tools calling `agy` must be verified first (see 04). |
 | 6 New providers | Not started | No candidate has a verified free agent path. All are `planned` or `unavailable` in the registry. |
 | 7 Provider UI | Partial | Local-model UI removed. Registry status is exposed as `agents.providers.registry`, but the UI does not yet render planned providers. |
