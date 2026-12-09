@@ -18,19 +18,19 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Small app-private secret vault for model-provider API keys.
+ * App-private credential vault for OAuth account tokens and model-provider API keys.
  * The AES key never leaves Android Keystore; files contain only AES-GCM ciphertext.
  */
 final class SecretVault {
     private static final String KEYSTORE = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "mobile-codex-model-secrets-v1";
+    private static final String KEY_ALIAS = "mobile-codex-account-secrets-v1";
     private static final int VERSION = 1;
     private static final int IV_LENGTH = 12;
     private static final int MAX_VALUE_BYTES = 1024 * 1024;
     private final File directory;
 
     SecretVault(File filesDir) throws IOException {
-        directory = new File(filesDir, "model-secrets");
+        directory = new File(filesDir, "secure-secrets");
         Files.createDirectories(directory.toPath());
         if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Secret storage directory is invalid");
