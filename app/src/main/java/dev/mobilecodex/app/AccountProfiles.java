@@ -139,8 +139,8 @@ final class AccountProfiles {
             "updatedAt", System.currentTimeMillis());
         try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
         catch (IOException error) { secrets.delete(secretRef); throw error; }
-        if (!previousSecretRef.isBlank() && !previousSecretRef.equals(secretRef)) secrets.delete(previousSecretRef);
         if (activate) writeAtomic(activeFile, key + "\n");
+        if (!previousSecretRef.isBlank() && !previousSecretRef.equals(secretRef)) secrets.delete(previousSecretRef);
         return publicProfile(key, metadata, activate && key.equals(activeKey()));
     }
 
