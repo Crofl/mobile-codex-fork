@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const BACKENDS = Object.freeze([
   Object.freeze({ id: 'gemini', name: 'Google Gemini API', protocol: 'gemini', auth: 'api-key', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', status: 'experimental' }),
@@ -14,6 +15,7 @@ const BACKENDS = Object.freeze([
 
 const ID = /^[a-z][a-z0-9-]{1,47}$/;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,200}$/;
+const MAX_MODEL_PROFILES = 100;
 const BACKEND_BY_ID = new Map(BACKENDS.map(item => [item.id, item]));
 
 class ModelBackendError extends Error {
@@ -112,6 +114,7 @@ class FileProfileStore {
   constructor(file) {
     if (typeof file !== 'string' || !path.isAbsolute(file)) throw new TypeError('Profile store path must be absolute');
     this.file = file;
+    this.queue = Promise.resolve();
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   }
   _read() {
@@ -127,7 +130,7 @@ class FileProfileStore {
     return rows;
   }
   _write(rows) {
-    const temporary = this.file + '.tmp-' + process.pid;
+    const temporary = this.file + '.tmp-' + process.pid + '-' + crypto.randomUUID();
     try {
       fs.writeFileSync(temporary, JSON.stringify(rows), { encoding: 'utf8', mode: 0o600, flag: 'w' });
       fs.renameSync(temporary, this.file);
@@ -138,13 +141,21 @@ class FileProfileStore {
   }
   async get(id) { return this._read().find(row => row.id === id) || null; }
   async list() { return this._read(); }
-  async put(profile) {
-    const rows = this._read();
-    const index = rows.findIndex(row => row.id === profile.id);
-    if (index < 0) rows.push(profile); else rows[index] = profile;
-    this._write(rows);
+  _mutate(operation) {
+    const task = this.queue.then(operation);
+    this.queue = task.catch(() => {});
+    return task;
   }
-  async delete(id) { this._write(this._read().filter(row => row.id !== id)); }
+  async put(profile) {
+    return this._mutate(() => {
+      const rows = this._read();
+      const index = rows.findIndex(row => row.id === profile.id);
+      if (index < 0 && rows.length >= MAX_MODEL_PROFILES) throw new ModelBackendError('profile-limit', 'A maximum of 100 model profiles can be stored.');
+      if (index < 0) rows.push(profile); else rows[index] = profile;
+      this._write(rows);
+    });
+  }
+  async delete(id) { return this._mutate(() => this._write(this._read().filter(row => row.id !== id))); }
 }
 
 class ModelBackendManager {
@@ -177,6 +188,7 @@ class ModelBackendManager {
       throw new ModelBackendError('agent-managed', 'OpenCode Zen is managed by the official OpenCode account/provider configuration.');
     const existing = await this._profileExists(id);
     if (existing) throw new ModelBackendError('profile-exists', 'A profile with this ID already exists.');
+    if ((await this.listProfiles()).length >= MAX_MODEL_PROFILES) throw new ModelBackendError('profile-limit', 'A maximum of 100 model profiles can be stored.');
     let secretRef = null;
     try {
       if (typeof apiKey === 'string' && apiKey.trim()) secretRef = await this.secrets.put('model-backend:' + id, apiKey.trim());
