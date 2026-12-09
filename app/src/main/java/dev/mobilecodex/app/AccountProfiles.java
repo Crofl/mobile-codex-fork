@@ -12,7 +12,6 @@ import java.util.*;
 
 /** App-private ChatGPT credential profiles. Secret values are never returned to the UI. */
 final class AccountProfiles {
-    private static final int MAX_PROFILES = 100;
     private static final String AUTH = "auth.json";
     private static final String ADD_LOGIN_MARKER = ".add-login.json";
     private static final String SWITCH_MARKER = ".switch.json";
