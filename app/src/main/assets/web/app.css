@@ -1099,3 +1099,8 @@ dialog > .toast { position: sticky; top: 0; bottom: auto; left: auto; z-index: 2
 
 .agent-task-recovery { display:grid; gap:5px; min-width:0; }
 .agent-task-recovery small { overflow-wrap:anywhere; }
+
+
+.agent-task-recovery-entry { display:grid; gap:7px; min-width:0; padding:8px 0; border-top:1px solid var(--border-color,rgba(127,127,127,.2)); }
+.agent-task-recovery-preview { display:grid; gap:7px; min-width:0; }
+.agent-task-recovery-preview pre { max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px; border-radius:8px; background:var(--surface-secondary,rgba(127,127,127,.08)); font:12px/1.45 monospace; }
