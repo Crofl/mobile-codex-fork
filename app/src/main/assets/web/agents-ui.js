@@ -37,7 +37,7 @@
         else {
           const current = {...catalog[at]};
           // A disabled descriptor must not retain a previous signed-in runtime state.
-          if (['opencode','copilot'].includes(p.id) && p.status === 'experimental' && p.enabled === false) {
+          if (['opencode','copilot','model-api'].includes(p.id) && p.status === 'experimental' && p.enabled === false) {
             for (const key of ['state','auth','reason','version','models','usage','usageUpdatedAt']) delete current[key];
           }
           catalog[at] = {...current, ...p};
