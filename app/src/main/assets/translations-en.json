@@ -670,7 +670,7 @@
   "현재 파일이 없습니다. 사본을 다른 위치에 저장해 주세요.": "The current file is missing. Save the copy elsewhere.",
   "이전 버전 또는 완료 상태를 확인할 수 없는 사본입니다. 다른 위치에 저장할 수 있습니다.": "This is an older copy or its completion status is unknown. You can save it elsewhere.",
   "[1 MiB보다 큰 사본 · 다른 위치에 저장해 확인하세요]": "[Copy larger than 1 MiB · save elsewhere to inspect]",
-  "이 사본으로 복원": "Restore this copy",
+  "이 사본으로 복원": "Restore this snapshot",
   "수정·삭제 직전 사본입니다. 복원 전에 현재 파일을 다시 확인합니다.": "This copy was made just before editing or deletion. The current file will be checked again before restoration.",
   "이 사본을 자동 복원할 수 없습니다.": "This copy cannot be restored automatically.",
   "복구 사본을 내보낼 수 없습니다.": "Cannot export the recovery copy.",
@@ -1633,5 +1633,11 @@
   "Maksimal 100 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru.": "A maximum of 100 Codex profiles can be stored. Delete unused profiles before adding another account.",
   "손상된 이전 작업 기록을 별도 보관했습니다.": "The damaged previous task history was archived separately.",
   "이 작업의 복구 사본 확인": "View recovery snapshots for this task",
-  "같은 프로젝트를 선택했는지 확인하세요. 이 작업에 연결된 파일 복구 사본이 없습니다.": "Make sure the same project is selected. No file recovery snapshots are linked to this task."
+  "같은 프로젝트를 선택했는지 확인하세요. 이 작업에 연결된 파일 복구 사본이 없습니다.": "Make sure the same project is selected. No file recovery snapshots are linked to this task.",
+  "미리 보기": "Preview",
+  "변경 전 사본": "Before",
+  "현재 파일": "Current file",
+  "파일이 존재하지 않습니다.": "The file does not exist.",
+  "현재 파일을 변경 전 사본으로 복원할까요? 이 작업은 현재 내용을 덮어씁니다.": "Restore the current file from this previous snapshot? This will overwrite its current contents.",
+  "복구 사본을 적용했습니다.": "Recovery snapshot restored."
 }
