@@ -185,6 +185,32 @@ public class AccountProfilesTest {
         try { profiles.delete(key); fail("active deletion must fail"); } catch (java.io.IOException expected) { assertTrue(expected.getMessage().contains("로그아웃")); }
     }
 
+    @Test public void migratesLegacyPlaintextProfileIntoKeystoreReferenceAndRestoresActiveAuth() throws Exception {
+        File directory = new File(store, "account-profiles/profiles/legacy-profile");
+        assertTrue(directory.mkdirs());
+        writeAuth("legacy@example.test", "legacy-subject", "legacy-account", "legacy-secret");
+        byte[] legacy = Files.readAllBytes(auth.toPath());
+        Files.write(new File(directory, "auth.json").toPath(), legacy);
+        Files.writeString(new File(directory, "profile.json").toPath(), new JSONObject()
+            .put("email", "legacy@example.test").put("planType", "pro")
+            .put("accountId", "legacy-account").put("subject", "legacy-subject").toString());
+        File active = new File(store, "account-profiles/active");
+        assertTrue(active.getParentFile().mkdirs());
+        Files.writeString(active.toPath(), "legacy-profile");
+
+        AccountProfiles migrated = profiles();
+        File savedAuth = new File(directory, "auth.json");
+        assertFalse(savedAuth.exists());
+        assertTrue(auth.isFile());
+        assertEquals("legacy-profile", migrated.activeKey());
+        JSONObject metadata = new JSONObject(Files.readString(new File(directory, "profile.json").toPath()));
+        assertEquals(1, metadata.getInt("schemaVersion"));
+        String reference = metadata.getString("secretRef");
+        assertTrue(secretStore.contains(reference));
+        assertArrayEquals(legacy, secretStore.get(reference).getBytes(StandardCharsets.UTF_8));
+        assertEquals(1, migrated.list().length());
+    }
+
     private void writeAuth(String email, String subject, String accountId, String secret) throws Exception {
         JSONObject claims = new JSONObject().put("email", email).put("sub", subject)
             .put("https://api.openai.com/auth", new JSONObject().put("chatgpt_account_id", accountId).put("chatgpt_plan_type", "pro"));
