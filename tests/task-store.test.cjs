@@ -99,6 +99,7 @@ test('task store is packaged, allowlisted and surfaced in the recovery settings 
   const html = fs.readFileSync(path.join(root, 'assets/web/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'assets/web/app.js'), 'utf8');
   const ui = fs.readFileSync(path.join(root, 'assets/web/tasks-ui.js'), 'utf8');
+  const documents = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/DocumentStore.java'), 'utf8');
   assert.ok(bridge.includes('"task-store.cjs"'));
   assert.ok(engine.includes('"agents.tasks.list"'));
   assert.ok(engine.includes('"agents.tasks.get"'));
@@ -111,6 +112,11 @@ test('task store is packaged, allowlisted and surfaced in the recovery settings 
   assert.ok(html.includes('tasks-ui.js'));
   assert.ok(app.includes("window.MobileCodexTasks?.init"));
   assert.ok(ui.includes("call('agents.tasks.list'"));
+  assert.ok(ui.includes("call('recovery.list', { taskId: task.runId }"));
+  assert.ok(documents.includes('backup(Mutation m, String mime, String taskId)'));
+  assert.ok(documents.includes('"taskId", taskId == null ? "" : taskId'));
+  assert.ok(engine.includes('documents.commit(documents.prepare(tool,args),lease.optString("runId"))'));
+  assert.ok(engine.includes('documents.recoveryList(args.optString("taskId"))'));
   assert.ok(!ui.includes('promptText'));
 });
 
