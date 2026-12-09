@@ -400,8 +400,8 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
     def test_copilot_environment_isolated_and_ignores_inherited_tokens(self):
         inherited = {'GH_TOKEN': 'must-not-leak', 'GITHUB_TOKEN': 'also-secret',
                      'COPILOT_GITHUB_TOKEN': 'other-account', 'COPILOT_PROVIDER_API_KEY': 'byok-secret'}
-        with patch.dict(os.environ, inherited, clear=False), patch.object(runtime.Path, 'mkdir'), \\
-             patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod'):
+        with (patch.dict(os.environ, inherited, clear=False), patch.object(runtime.Path, 'mkdir'),
+              patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod')):
             env = runtime.environment('copilot')
         self.assertEqual(Path(env['HOME']).name, 'copilot')
         self.assertEqual(env['COPILOT_AUTO_UPDATE'], 'false')
