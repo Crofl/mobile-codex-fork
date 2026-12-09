@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { MODEL_BACKEND_CONTRACT_VERSION, normalizeModelDescriptor } = require('./contracts.cjs');
 
 const BACKENDS = Object.freeze([
   Object.freeze({ id: 'gemini', name: 'Google Gemini API', protocol: 'gemini', auth: 'api-key', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', status: 'experimental' }),
@@ -69,7 +70,8 @@ function normalizeModel(backendId, raw, checkedAt) {
   const pricing = raw.pricing && typeof raw.pricing === 'object'
     ? { prompt: raw.pricing.prompt ?? null, completion: raw.pricing.completion ?? null }
     : null;
-  return {
+  return normalizeModelDescriptor({
+    contractVersion: MODEL_BACKEND_CONTRACT_VERSION,
     id,
     name: String(raw.name || raw.displayName || id).slice(0, 160),
     contextWindow: Number.isFinite(raw.context_length) ? raw.context_length
@@ -82,7 +84,7 @@ function normalizeModel(backendId, raw, checkedAt) {
     streaming: null,
     source: backendId,
     checkedAt,
-  };
+  });
 }
 
 function parseOpenAIModels(payload, backendId, checkedAt) {
