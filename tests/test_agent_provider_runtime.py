@@ -373,9 +373,9 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         self.assertTrue(args[3].startswith('--available-tools='))
         tools = set(args[3].split('=', 1)[1].split(','))
         self.assertEqual(tools, {
-            'mobile_list', 'mobile_search', 'mobile_read', 'mobile_write', 'mobile_create',
-            'mobile_mkdir', 'mobile_rename', 'mobile_move', 'mobile_delete',
-            'mobile_phone_status', 'mobile_phone_apps', 'mobile_phone_screen', 'mobile_phone_action',
+            'mobile-mobile_list', 'mobile-mobile_search', 'mobile-mobile_read', 'mobile-mobile_write', 'mobile-mobile_create',
+            'mobile-mobile_mkdir', 'mobile-mobile_rename', 'mobile-mobile_move', 'mobile-mobile_delete',
+            'mobile-mobile_phone_status', 'mobile-mobile_phone_apps', 'mobile-mobile_phone_screen', 'mobile-mobile_phone_action',
         })
         self.assertFalse(any('deny-tool' in arg or 'allow-tool' in arg or 'allow-all' in arg for arg in args))
         with self.assertRaises(ValueError):
