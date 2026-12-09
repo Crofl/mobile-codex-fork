@@ -128,7 +128,7 @@ test('task history UI has English coverage for states and recovery messages', ()
     '저장된 작업 기록이 없습니다.','프로젝트 정보 없음','이벤트',
     '공급자 세션을 수동으로 이어갈 수 있는지 확인하세요.',
     '원격 세션은 복구할 수 없으며, 새 요청에 필요한 문맥만 확인할 수 있습니다.',
-    '마지막 오류','공급자 세션 ID','공급자 세션 ID 없음','작업 기록을 불러오는 중…','작업 기록 업데이트 완료',
+    '마지막 오류','공급자 세션 ID','공급자 세션 ID 없음','작업 기록을 불러오는 중…','작업 기록 업데이트 완료','손상된 이전 작업 기록을 별도 보관했습니다.',
   ];
   for (const key of keys) assert.ok(catalog[key], 'Missing task translation: ' + key);
   assert.ok(html.includes('작업 기록 및 복구'));
