@@ -58,6 +58,8 @@ test('Copilot runtime, service routing, and Android host packaging are wired', (
   assert.ok(bridge.includes('copilot-provider.cjs'));
   assert.ok(engine.includes('"claude","agy","opencode","copilot"'));
   assert.ok(service.includes("descriptor.id==='copilot'"));
+  assert.ok(service.includes("!['opencode','copilot'].includes(id)"));
+  assert.ok(service.includes('router.setEnabled(id, p.enabled)'));
   assert.ok(runtime.includes("choices=['claude', 'agy', 'opencode', 'copilot']"));
   assert.ok(ui.includes("{id:'copilot', provider:'copilot'"));
 });
