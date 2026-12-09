@@ -1631,5 +1631,6 @@ window.MobileCodexEnglish = {
   "작업 기록을 아직 불러오지 않았습니다.": "Task history has not been loaded yet.",
   "계정 전환 복구 정보를 찾지 못했습니다.": "Could not find account-switch recovery data.",
   "저장된 계정 정보를 마이그레이션하지 못했습니다.": "Could not migrate saved account information.",
-  "Maksimal 100 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru.": "A maximum of 100 Codex profiles can be stored. Delete unused profiles before adding another account."
+  "Maksimal 100 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru.": "A maximum of 100 Codex profiles can be stored. Delete unused profiles before adding another account.",
+  "손상된 이전 작업 기록을 별도 보관했습니다.": "The damaged previous task history was archived separately."
 };
