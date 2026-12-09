@@ -2357,7 +2357,7 @@
     $('files-toggle').setAttribute('aria-controls', 'file-panel');
     $('files-toggle').setAttribute('aria-expanded', String(open));
   }
-  function openAccountSettings() { selectSettingsTab('account'); show('settings-dialog'); sidebar(false); loadUsage(); }
+  function openAccountSettings() { selectSettingsTab('account'); show('settings-dialog'); sidebar(false); loadUsage(); agentUi?.refreshProviders(); }
   async function loadUsage() {
     if (usageLoading || resetCreditBusy) return;
     const status = $('usage-status'), target = $('usage-limits');
