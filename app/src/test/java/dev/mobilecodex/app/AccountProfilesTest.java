@@ -13,6 +13,9 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -20,17 +23,25 @@ import static org.junit.Assert.*;
 public class AccountProfilesTest {
     private Context context;
     private File codexHome, auth, store;
+    private final Map<String,String> secretValues = new HashMap<>();
+    private final AccountProfiles.SecretStore secretStore = new AccountProfiles.SecretStore() {
+        public String put(String name, String value) { String ref = UUID.randomUUID().toString().replace("-", ""); secretValues.put(ref, value); return ref; }
+        public String get(String ref) { return secretValues.get(ref); }
+        public boolean contains(String ref) { return secretValues.containsKey(ref); }
+        public void delete(String ref) { secretValues.remove(ref); }
+    };
+    private AccountProfiles profiles() throws Exception { return new AccountProfiles(codexHome, context.getFilesDir(), secretStore); }
 
     @Before public void before() throws Exception {
         context = RuntimeEnvironment.getApplication(); codexHome = new File(context.getFilesDir(), ".codex");
         auth = new File(codexHome, "auth.json"); store = new File(context.getFilesDir(), "account-profiles");
-        remove(store); Files.deleteIfExists(auth.toPath()); codexHome.mkdirs();
+        remove(store); secretValues.clear(); Files.deleteIfExists(auth.toPath()); codexHome.mkdirs();
     }
     @After public void after() throws Exception { remove(store); Files.deleteIfExists(auth.toPath()); }
 
     @Test public void profilesSwitchAtomicallyAndExposeNoTokens() throws Exception {
         writeAuth("one@example.test", "subject-one", "workspace-one", "secret-one");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         JSONObject first = profiles.saveCurrent(new JSONObject().put("email", "one@example.test").put("planType", "pro"));
         String firstKey = first.getString("key");
         writeAuth("one@example.test", "subject-one", "workspace-one", "rotated-secret");
@@ -91,7 +102,11 @@ public class AccountProfilesTest {
         assertEquals(key, reopened.activeKey());
         assertFalse(reopened.hasPendingAddLogin());
         assertArrayEquals(latest, Files.readAllBytes(auth.toPath()));
-        assertArrayEquals(latest, Files.readAllBytes(new File(store, "profiles/" + key + "/auth.json").toPath()));
+        File profileDir = new File(store, "profiles/" + key);
+        assertFalse(new File(profileDir, "auth.json").exists());
+        JSONObject savedMetadata = new JSONObject(Files.readString(new File(profileDir, "profile.json").toPath()));
+        assertArrayEquals(latest, secretStore.get(savedMetadata.getString("secretRef")).getBytes(StandardCharsets.UTF_8));
+        assertFalse(Files.readString(new File(profileDir, "profile.json").toPath()).contains("rotated-secret"));
     }
 
     @Test public void missingLiveAuthUsesTheMarkedSnapshotWithoutReidentifyingIt() throws Exception {
