@@ -73,9 +73,53 @@
                 recoveryArea.append(note);
               }
               for (const entry of entries) {
-                const row = document.createElement('small');
-                row.className = 'muted';
-                row.textContent = (entry.operation || 'file change') + ' · ' + entry.path + ' · ' + date(entry.timestamp);
+                const row = document.createElement('section');
+                row.className = 'agent-task-recovery-entry';
+                const summary = document.createElement('small');
+                summary.className = 'muted';
+                summary.textContent = (entry.operation || 'file change') + ' · ' + entry.path + ' · ' + date(entry.timestamp);
+                const preview = document.createElement('button');
+                preview.type = 'button';
+                preview.className = 'secondary-button';
+                preview.textContent = t('미리 보기');
+                const detail = document.createElement('div');
+                detail.className = 'agent-task-recovery-preview';
+                preview.addEventListener('click', async () => {
+                  preview.disabled = true;
+                  detail.replaceChildren();
+                  try {
+                    const item = await call('recovery.preview', { id: entry.id });
+                    const note = document.createElement('small');
+                    note.className = 'muted';
+                    note.textContent = item.note || '';
+                    const before = document.createElement('pre');
+                    before.textContent = t('변경 전 사본') + '\\n' + (item.before || '');
+                    const after = document.createElement('pre');
+                    after.textContent = t('현재 파일') + '\\n' + (item.afterExists ? item.after || '' : t('파일이 존재하지 않습니다.'));
+                    detail.append(note, before, after);
+                    if (item.canRestore) {
+                      const restore = document.createElement('button');
+                      restore.type = 'button';
+                      restore.className = 'secondary-button danger-button';
+                      restore.textContent = t('이 사본으로 복원');
+                      restore.addEventListener('click', async () => {
+                        if (!confirm(t('현재 파일을 변경 전 사본으로 복원할까요? 이 작업은 현재 내용을 덮어씁니다.'))) return;
+                        restore.disabled = true;
+                        try {
+                          await call('recovery.restore', { id: entry.id });
+                          toast(t('복구 사본을 적용했습니다.'));
+                          detail.replaceChildren();
+                          await load();
+                        } catch (error) { toast(error.message); restore.disabled = false; }
+                      });
+                      detail.append(restore);
+                    }
+                  } catch (error) {
+                    const note = document.createElement('small');
+                    note.className = 'muted'; note.textContent = error.message; detail.append(note);
+                  } finally { preview.disabled = false; }
+                });
+                row.append(summary, preview, detail);
                 recoveryArea.append(row);
               }
             } catch (error) {
