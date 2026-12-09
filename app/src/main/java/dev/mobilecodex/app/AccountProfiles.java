@@ -122,8 +122,6 @@ final class AccountProfiles {
         Identity identity = identity(auth, effectiveAccount);
         if (!identity.hasAuth) throw new IOException(t("현재 로그인 정보를 찾지 못했습니다."));
         String matching = matchingKey(identity);
-        if (matching.isEmpty() && list().length() >= MAX_PROFILES)
-            throw new IOException(t("Maksimal 100 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru."));
         String key = matching.isEmpty() ? uniqueKey(identity) : matching;
         File directory = profileDirectory(key);
         ensureDirectory(directory);
