@@ -81,7 +81,7 @@ async function start(p) {
         send('state',{state:'cancelled'});
         return false;
       },
-      event:async e=>{
+      event:e=>{
         if(signal.aborted)return;
         if(e.kind==='session'){
           taskStore.updateSession(runId,String(e.id||'')).catch(()=>{});
