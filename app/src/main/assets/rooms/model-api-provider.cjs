@@ -25,10 +25,14 @@ class ModelApiProvider {
 
   async check({ force = false } = {}) {
     try {
-      const profiles = (await this.manager.listProfiles()).filter(profile => profile.enabled !== false);
+      const configuredProfiles = await this.manager.listProfiles();
+      const profiles = configuredProfiles.filter(profile => profile.enabled !== false);
       if (!profiles.length) {
-        this.cap = normalizeAgentCapabilities({ ...this.cap, state: 'login_required', auth: 'signed_out', models: [],
-          reason: 'Add a model backend profile in Settings → Models.' });
+        const allDisabled = configuredProfiles.length > 0;
+        this.cap = normalizeAgentCapabilities({ ...this.cap, state: allDisabled ? 'unverified' : 'login_required',
+          auth: allDisabled ? 'signed_in' : 'signed_out', models: [],
+          reason: allDisabled ? 'All model backend profiles are disabled. Enable one in Settings → Models.'
+            : 'Add a model backend profile in Settings → Models.' });
         return this.cap;
       }
       const models = [];
