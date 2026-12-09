@@ -44,6 +44,12 @@ public class AppUpdatesTest {
         updates=new AppUpdates(context,state->{if(!state.optBoolean("busy"))checked.complete(state);},repo->array(release));
         updates.check();return checked.get(5,TimeUnit.SECONDS);
     }
+    @Test public void defaultsToTheForkReleaseRepositoryWithoutManualConfiguration()throws Exception{
+        updates.shutdown();
+        context.getSharedPreferences("app-updates",0).edit().remove("repository").remove("downloaded").commit();
+        updates=new AppUpdates(context,s->{});
+        assertEquals("Crofl/mobile-codex-fork",updates.snapshot().getString("repository"));
+    }
     @Test public void recheckingKeepsMatchingDownloadedApkInstallable()throws Exception{
         JSONObject state=recheck(release());
         assertEquals("ready",state.getString("status"));assertTrue(state.getBoolean("ready"));
