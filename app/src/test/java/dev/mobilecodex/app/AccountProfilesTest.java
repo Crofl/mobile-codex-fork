@@ -47,21 +47,16 @@ public class AccountProfilesTest {
         assertEquals(1, profiles.list().length());
     }
 
-    @Test public void supportsUpToSevenDistinctCodexProfiles() throws Exception {
+    @Test public void doesNotImposeSevenProfileLimit() throws Exception {
         AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
-        for (int i = 1; i <= 7; i++) {
+        for (int i = 1; i <= 12; i++) {
             writeAuth("user" + i + "@example.test", "subject-" + i, "workspace-" + i, "secret-" + i);
             profiles.saveCurrent(new JSONObject().put("email", "user" + i + "@example.test"));
         }
-        assertEquals(7, profiles.list().length());
-        writeAuth("user8@example.test", "subject-8", "workspace-8", "secret-8");
-        try {
-            profiles.saveCurrent(new JSONObject().put("email", "user8@example.test"));
-            fail("8th distinct profile must be rejected");
-        } catch (java.io.IOException expected) {
-            assertTrue(expected.getMessage().contains("7"));
-        }
-        assertEquals(7, profiles.list().length());
+        assertEquals(12, profiles.list().length());
+        writeAuth("user13@example.test", "subject-13", "workspace-13", "secret-13");
+        profiles.saveCurrent(new JSONObject().put("email", "user13@example.test"));
+        assertEquals(13, profiles.list().length());
     }
 
     @Test public void activeProfileRestoresAfterInterruptedAddLogin() throws Exception {
