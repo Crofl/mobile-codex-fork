@@ -32,6 +32,8 @@ final class SecretVault {
     SecretVault(File filesDir) throws IOException {
         directory = new File(filesDir, "secure-secrets");
         Files.createDirectories(directory.toPath());
+        directory.setReadable(false, false); directory.setWritable(false, false); directory.setExecutable(false, false);
+        directory.setReadable(true, true); directory.setWritable(true, true); directory.setExecutable(true, true);
         if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Secret storage directory is invalid");
     }
@@ -134,6 +136,8 @@ final class SecretVault {
     private static void writeAtomic(File target, byte[] data) throws IOException {
         File temporary = new File(target.getParentFile(), target.getName() + ".tmp");
         Files.write(temporary.toPath(), data);
+        temporary.setReadable(false, false); temporary.setWritable(false, false);
+        temporary.setReadable(true, true); temporary.setWritable(true, true);
         try {
             Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (java.nio.file.AtomicMoveNotSupportedException error) {
