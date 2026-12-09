@@ -285,21 +285,9 @@ final class AccountProfiles {
 
     void switchTo(String key) throws IOException {
         key = requireKey(key);
-        JSONObject target = readMetadata(profileDirectory(key));
-        if (target.optString("secretRef").isBlank() || !secrets.contains(target.optString("secretRef")))
-            throw new IOException(t("저장된 계정을 찾지 못했습니다."));
-        String backupRef = liveAuth.isFile()
-            ? secrets.put("codex-switch-backup:" + UUID.randomUUID(), new String(Files.readAllBytes(liveAuth.toPath()), StandardCharsets.UTF_8))
-            : "";
-        try {
-            restoreProfileAuth(key);
-            writeAtomic(activeFile, key + "\n");
-        } catch (Exception error) {
-            if (!backupRef.isBlank()) restoreSecretToLive(backupRef);
-            throw error instanceof IOException value ? value : new IOException(t("계정을 전환하지 못했습니다."), error);
-        } finally {
-            if (!backupRef.isBlank()) secrets.delete(backupRef);
-        }
+        if (key.equals(activeKey())) return;
+        stageSwitch(key);
+        commitStagedSwitch(key);
     }
 
     JSONObject delete(String key) throws IOException {
