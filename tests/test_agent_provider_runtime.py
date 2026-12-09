@@ -380,12 +380,14 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         with self.assertRaises(ValueError):
             runtime.copilot_acp_arguments('copilot')
         with self.assertRaises(ValueError):
-            runtime.copilot_acp_arguments('/tmp/copilot;touch-pwned')
+            runtime.copilot_acp_arguments('/tmp/copilot\\0bad')
 
     def test_copilot_probe_uses_only_login_marker_and_never_parses_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
             env = {'COPILOT_HOME': directory}
-            with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', return_value=(0, '1.2.3\\n', '')):
+            binary = Path(directory) / 'copilot'
+            binary.write_text('#!/bin/sh\\n', encoding='utf-8')
+            with patch.object(runtime, 'capture', return_value=(0, '1.2.3\\n', '')):
                 signed_out = runtime.copilot_probe('/usr/bin/copilot', env)
                 self.assertEqual((signed_out['state'], signed_out['auth']), ('login_required', 'signed_out'))
                 Path(directory, '.mobile-codex-login-ok').write_text('ok\\n', encoding='utf-8')
@@ -400,7 +402,7 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         with patch.dict(os.environ, inherited, clear=False), patch.object(runtime.Path, 'mkdir'), \\
              patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod'):
             env = runtime.environment('copilot')
-        self.assertIn('/copilot/', env['HOME'])
+        self.assertEqual(Path(env['HOME']).name, 'copilot')
         self.assertEqual(env['COPILOT_AUTO_UPDATE'], 'false')
         self.assertEqual(env['COPILOT_HOME'], str(Path(env['HOME']) / '.copilot'))
         for key in inherited:
