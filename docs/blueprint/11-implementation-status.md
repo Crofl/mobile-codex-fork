@@ -19,7 +19,7 @@ This is a living implementation ledger. The blueprint remains normative; this fi
 | Copilot tool boundary | Native read/write/shell/URL/memory tool categories denied; app-owned mobile MCP server is the permitted workspace path | Must validate actual Copilot CLI flag semantics and ACP tool behavior against pinned runtime |
 | Model backends | Gemini, Groq, OpenRouter, Ollama and generic OpenAI-compatible model catalog/chat adapters; Models settings UI; Android Keystore AES-GCM secret vault; chat-only Model API agent with per-turn approval | OpenCode Zen remains managed by official OpenCode auth; usage/free-tier status is not inferred |
 | Provider registry/UI | Copilot moved from an incorrect `verified-free` descriptor to opt-in `experimental`; Model API agent is enabled only after a backend profile is added; account and invite UI surfaces added | No Copilot multi-profile support claimed |
-| Codex profiles | Existing implementation supports up to 100 profile entries with staged add/switch recovery | Stress, storage and security acceptance still required |
+| Codex profiles | Up to 100 profiles; saved OAuth snapshots and switch-recovery backups now use Android Keystore AES-GCM; only the active runtime `auth.json` remains plaintext in app-private storage for the official CLI | Robolectric regression and real Android Keystore acceptance still required |
 
 ## Not yet implemented or not yet verified
 
