@@ -15,16 +15,17 @@ This is a living implementation ledger. The blueprint remains normative; this fi
 |---|---|---|
 | OpenCode ACP | Experimental integration wired into Android host, provider router, session lifecycle, streaming, cancellation and mobile MCP bridge | Still needs real PRoot/ARM64 and A71 acceptance |
 | English locale for OpenCode account controls | Missing English entries added to both packaged catalogs | Static catalog parity and agent UI translation coverage checked |
-| Copilot CLI ACP | Experimental provider adapter, official npm package installation, official OAuth device-code login, isolated `COPILOT_HOME`, ACP launch and mobile MCP permission bridge | ACP is public preview; CLI/runtime compatibility and OAuth storage behavior not device-verified |
+| Copilot CLI ACP | Experimental provider adapter, official npm package installation, official OAuth device-code login, isolated `COPILOT_HOME`, ACP launch, non-inference `/usage` health probe and mobile MCP permission bridge | ACP is public preview; CLI/runtime compatibility and OAuth storage behavior not device-verified |
 | Copilot tool boundary | Native read/write/shell/URL/memory tool categories denied; app-owned mobile MCP server is the permitted workspace path | Must validate actual Copilot CLI flag semantics and ACP tool behavior against pinned runtime |
-| Provider registry/UI | Copilot moved from an incorrect `verified-free` descriptor to opt-in `experimental`; account and invite UI surfaces added | No Copilot multi-profile support claimed |
+| Model backends | Gemini, Groq, OpenRouter, Ollama and generic OpenAI-compatible model catalog/chat adapters; Models settings UI; Android Keystore AES-GCM secret vault; chat-only Model API agent with per-turn approval | OpenCode Zen remains managed by official OpenCode auth; usage/free-tier status is not inferred |
+| Provider registry/UI | Copilot moved from an incorrect `verified-free` descriptor to opt-in `experimental`; Model API agent is enabled only after a backend profile is added; account and invite UI surfaces added | No Copilot multi-profile support claimed |
 | Codex profiles | Existing implementation supports up to 100 profile entries with staged add/switch recovery | Stress, storage and security acceptance still required |
 
 ## Not yet implemented or not yet verified
 
-- Shared versioned agent/model contracts and model-backend registry.
-- Gemini API, Groq, OpenRouter, OpenCode Zen, generic OpenAI-compatible, and remote Ollama backend adapters.
-- Unified provider-specific account profile manager beyond existing Codex profile support.
+- Shared versioned agent/model contracts and formal capability negotiation across all providers.
+- OpenCode Zen model catalog through official agent runtime; API model usage/pricing metadata and quota reporting.
+- Unified provider-specific account profile manager beyond existing Codex profile support; Model API profiles are managed separately but CLI multi-profile isolation is not implemented.
 - Copilot multi-profile separation; the current integration deliberately exposes one isolated CLI home.
 - Workspace/editor/Git/terminal feature parity audit and remaining UX work.
 - Full task-state persistence, snapshots, diff review and interrupted-task recovery acceptance.
