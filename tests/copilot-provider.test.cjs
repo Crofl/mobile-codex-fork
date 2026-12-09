@@ -65,6 +65,20 @@ test('Copilot runtime, service routing, and Android host packaging are wired', (
   assert.ok(ui.includes("{id:'copilot', provider:'copilot'"));
 });
 
+test('Copilot ACP allowlist exactly covers Android MCP tools and excludes native tools', () => {
+  const root = path.join(__dirname, '../app/src/main');
+  const runtime = fs.readFileSync(path.join(root, 'assets/rooms/provider-runtime.py'), 'utf8');
+  const tools = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/core/ToolCatalog.java'), 'utf8');
+  const phone = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/core/PhoneToolCatalog.java'), 'utf8');
+  const names = [...new Set([...tools, ...phone].join('\n').match(/tool\("(mobile_[a-z0-9_]+)"/g) || [])]
+    .map(value => value.match(/"(mobile_[a-z0-9_]+)"/)[1]);
+  assert.ok(names.length >= 13);
+  for (const name of names) assert.ok(runtime.includes("'mobile-" + name + "'"), 'Missing ACP allowlist tool: ' + name);
+  for (const native of ['bash', 'powershell', 'view', 'edit', 'create', 'shell', 'read', 'write'])
+    assert.equal(runtime.includes("'" + native + "'"), false, 'Native Copilot tool must not be allowlisted: ' + native);
+  assert.ok(runtime.includes("'COPILOT_AUTO_UPDATE': 'false'"));
+});
+
 test('Copilot is created only after explicit opt-in', async () => {
   const created = [];
   const router = new ProviderRouter({ create: descriptor => {
