@@ -55,3 +55,8 @@ test('OpenCode can only be activated by explicit opt-in and is disposed when dis
   assert.ok(disposed.includes('opencode'));
   assert.throws(() => router.resolve('opencode'), /현재 사용할 수 없습니다/);
 });
+
+test('Android host exposes only ACP launch actions for OpenCode', () => {
+  const engine = fs.readFileSync(path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app/Engine.java'), 'utf8');
+  assert.ok(engine.includes('Set<String> actions="opencode".equals(provider)?Set.of("probe","install","login","acp"):Set.of("probe","install","login","run");'));
+});
