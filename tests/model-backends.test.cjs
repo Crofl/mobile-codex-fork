@@ -88,12 +88,16 @@ test('Ollama supports private-network NDJSON streaming without inventing free st
       controller.close();
     },
   });
-  const manager = new ModelBackendManager({ secretStore, fetchImpl: async () =>
-    new Response(stream, { status: 200 }) });
+  const manager = new ModelBackendManager({ secretStore, fetchImpl: async (url) => {
+    if (url.endsWith('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'qwen2.5:7b' }] }), { status: 200 });
+    return new Response(stream, { status: 200 });
+  }});
   await manager.createProfile({ id: 'ol1', backendId: 'ollama' });
-  const models = await manager.listModels('ol1', { force: true }).catch(() => []);
-  // The mocked catalog endpoint intentionally returns no models; profile setup remains valid.
-  assert.deepEqual(models, []);
+  const models = await manager.listModels('ol1', { force: true });
+  assert.equal(models[0].id, 'qwen2.5:7b');
+  assert.equal(models[0].freeStatus, 'unknown');
+  const result = await manager.chat('ol1', 'qwen2.5:7b', [{ role: 'user', content: 'hello' }]);
+  assert.equal(result.text, 'local');
 });
 
 test('OpenCode Zen remains managed by official OpenCode auth rather than a fake API adapter', async () => {
