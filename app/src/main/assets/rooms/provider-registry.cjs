@@ -47,12 +47,13 @@ const PROVIDERS = Object.freeze([
     note: 'ACP adapter implemented but opt-in only until the official ARM64 CLI is verified inside Android PRoot and the mobile permission bridge passes device acceptance.',
   }),
   Object.freeze({
-    id: 'copilot', displayName: 'GitHub Copilot', adapter: null, executable: 'copilot',
-    status: 'verified-free', enabledByDefault: false, legacy: false,
+    id: 'copilot', displayName: 'GitHub Copilot', adapter: 'acp', executable: 'copilot',
+    status: 'experimental', enabledByDefault: false, legacy: false,
     profiles: Object.freeze({ max: 1, supported: false }),
-    capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
-    docs: 'https://docs.github.com/en/copilot/get-started/cli-quickstart', verifiedFreeOn: '2026-12-08',
-    note: 'Official Copilot CLI supports programmatic agent mode on Free with limited included AI credits. App adapter and mobile MCP permission bridge are not implemented; never enable paid overage or paid fallback.',
+    capabilities: Object.freeze({ modelListing: false, resume: true, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask']) }),
+    docs: 'https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server', verifiedFreeOn: null,
+    note: 'Official ACP server integration is in public preview. Android runtime, OAuth storage, and mobile permission bridge require end-to-end verification. Never enable paid overage or hidden paid fallback.',
   }),
   Object.freeze({
     id: 'mistral', displayName: 'Mistral', adapter: null, executable: null,
