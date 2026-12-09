@@ -1,4 +1,5 @@
 'use strict';
+const { normalizeAgentCapabilities } = require('./contracts.cjs');
 
 /**
  * A text-only, chat-mode adapter for API model backends.
@@ -12,22 +13,22 @@ class ModelApiProvider {
     this.manager = manager;
     this.emit = emit;
     this.history = new Map();
-    this.cap = {
+    this.cap = normalizeAgentCapabilities({
       id: 'model-api', name: 'Model API', state: 'unchecked', auth: 'unknown',
       models: [], modes: ['chat'], resume: false, streaming: true,
       usage: [], usageAvailable: false, approval: 'android-approval',
       approvalModes: ['ask'], nativeApproval: true,
       status: 'experimental',
       reason: 'Add a model backend profile in Settings → Models.',
-    };
+    });
   }
 
   async check({ force = false } = {}) {
     try {
       const profiles = await this.manager.listProfiles();
       if (!profiles.length) {
-        this.cap = { ...this.cap, state: 'login_required', auth: 'signed_out', models: [],
-          reason: 'Add a model backend profile in Settings → Models.' };
+        this.cap = normalizeAgentCapabilities({ ...this.cap, state: 'login_required', auth: 'signed_out', models: [],
+          reason: 'Add a model backend profile in Settings → Models.' });
         return this.cap;
       }
       const models = [];
@@ -49,7 +50,7 @@ class ModelApiProvider {
           failures.push(profile.label + ': ' + String(error?.message || error).slice(0, 160));
         }
       }
-      this.cap = {
+      this.cap = normalizeAgentCapabilities({
         ...this.cap,
         state: models.length ? 'ready' : 'unverified',
         auth: 'signed_in',
@@ -57,10 +58,10 @@ class ModelApiProvider {
         reason: models.length ? (failures.length ? 'Some profiles could not be refreshed: ' + failures.join('; ') : '')
           : failures.join('; ') || 'No models are available in the configured profiles.',
         checkedAt: Date.now(),
-      };
+      });
     } catch (error) {
-      this.cap = { ...this.cap, state: 'unverified', auth: 'unknown', models: [],
-        reason: String(error?.message || error).slice(0, 300) };
+      this.cap = normalizeAgentCapabilities({ ...this.cap, state: 'unverified', auth: 'unknown', models: [],
+        reason: String(error?.message || error).slice(0, 300) });
     }
     return this.cap;
   }
