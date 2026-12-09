@@ -213,7 +213,7 @@ class ModelBackendManager {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
     const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
     try {
-      const response = await this.fetch(url, { ...options, signal });
+      const response = await this.fetch(url, { ...options, signal, redirect: 'error' });
       if (!response || typeof response.ok !== 'boolean') throw new ModelBackendError('network-invalid', 'The model backend returned an invalid response.');
       if (!response.ok) throw new ModelBackendError('http-' + response.status, 'Model backend request failed (HTTP ' + response.status + ').');
       return { response, signal, timeoutSignal };
