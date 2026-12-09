@@ -47,21 +47,17 @@ public class AccountProfilesTest {
         assertEquals(1, profiles.list().length());
     }
 
-    @Test public void supportsUpToOneHundredDistinctCodexProfiles() throws Exception {
+    @Test public void doesNotImposeFixedProfileCountLimit() throws Exception {
         AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
-        for (int i = 1; i <= 100; i++) {
+        // Exceed the former 100-profile ceiling, then add one more to catch off-by-one guards.
+        for (int i = 1; i <= 128; i++) {
             writeAuth("user" + i + "@example.test", "subject-" + i, "workspace-" + i, "secret-" + i);
             profiles.saveCurrent(new JSONObject().put("email", "user" + i + "@example.test"));
         }
-        assertEquals(100, profiles.list().length());
-        writeAuth("user101@example.test", "subject-101", "workspace-101", "secret-101");
-        try {
-            profiles.saveCurrent(new JSONObject().put("email", "user101@example.test"));
-            fail("101st distinct profile must be rejected");
-        } catch (java.io.IOException expected) {
-            assertTrue(expected.getMessage().contains("100"));
-        }
-        assertEquals(100, profiles.list().length());
+        assertEquals(128, profiles.list().length());
+        writeAuth("user129@example.test", "subject-129", "workspace-129", "secret-129");
+        profiles.saveCurrent(new JSONObject().put("email", "user129@example.test"));
+        assertEquals(129, profiles.list().length());
     }
 
     @Test public void activeProfileRestoresAfterInterruptedAddLogin() throws Exception {

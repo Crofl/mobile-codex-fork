@@ -5,7 +5,7 @@
 - Set app label to `Mobile Codex Fork`, initial version `0.1.0` / versionCode `1`.
 - Removed the upstream app update repository as the default. The owner must set the fork's own `owner/repository` in Settings → Updates.
 - Removed the upstream diagnostic relay backend/workflow and disabled the app reporting endpoint. A fork-owned relay must be built and audited before reports can be sent.
-- Added a seven-profile hard cap for distinct ChatGPT/Codex profiles.
+- Removed the fixed seven-profile cap; Codex profiles are limited only by practical device storage/runtime capacity.
 - Added a first-release manifest bootstrap that only creates versionCode 0 if GitHub confirms the fork has no releases; errors do not silently reset version history.
 - Added a dedicated fork signing secret name and first-time local certificate pin workflow. No upstream signing key or certificate is reused.
 - Removed upstream paired-repository release mirroring from the fork.
