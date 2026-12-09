@@ -135,12 +135,17 @@ test('task history UI has English coverage for states and recovery messages', ()
   assert.ok(ui.includes("call('agents.tasks.list'"));
 });
 
-test('task store rejects corrupt and unsupported schemas', () => {
+test('task store preserves corrupt and unsupported history while allowing safe startup', () => {
   const temp = tempStore();
   try {
     fs.writeFileSync(temp.file, '{bad');
-    assert.throws(() => new TaskStore(temp.file), { code: 'task-store-corrupt' });
+    const corrupt = new TaskStore(temp.file);
+    assert.match(corrupt.recoveryWarning, /unreadable/);
+    assert.equal(corrupt.list().length, 0);
+    assert.ok(fs.readdirSync(temp.directory).some(name => name.startsWith('tasks.json.corrupt-')));
     fs.writeFileSync(temp.file, JSON.stringify({ schemaVersion: 99, tasks: [] }));
-    assert.throws(() => new TaskStore(temp.file), { code: 'task-store-corrupt' });
+    const unsupported = new TaskStore(temp.file);
+    assert.match(unsupported.recoveryWarning, /unsupported schema/);
+    assert.ok(fs.readdirSync(temp.directory).filter(name => name.startsWith('tasks.json.corrupt-')).length >= 2);
   } finally { temp.cleanup(); }
 });
