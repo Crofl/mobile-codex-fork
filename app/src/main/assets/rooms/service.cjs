@@ -5,6 +5,7 @@
 const {CliProvider,lines,turnImages}=require('./providers.cjs');
 const {OpenCodeProvider}=require('./opencode-provider.cjs');
 const {CopilotProvider}=require('./copilot-provider.cjs');
+const {ModelApiProvider}=require('./model-api-provider.cjs');
 const {ProviderRouter}=require('./provider-router.cjs');
 const {redact}=require('./redact.cjs');
 const path=require('node:path');
@@ -31,6 +32,7 @@ const router=new ProviderRouter({create:descriptor=>{
   if(descriptor.adapter==='cli')return new CliProvider(descriptor.id,{root,host,emit});
   if(descriptor.adapter==='acp'&&descriptor.id==='opencode')return new OpenCodeProvider({root,host,emit});
   if(descriptor.adapter==='acp'&&descriptor.id==='copilot')return new CopilotProvider({root,host,emit});
+  if(descriptor.adapter==='model-api')return new ModelApiProvider({manager:modelBackends,emit});
   throw new Error('지원하지 않는 연결 방식입니다.');
 }});
 const runs=new Map(),runProviders=new Map();
@@ -92,8 +94,30 @@ async function action(method,p={}) {
     }
     case 'models.backends':return {backends:BACKENDS.map(item=>({...item}))};
     case 'models.profiles.list':return {profiles:await modelBackends.listProfiles()};
-    case 'models.profile.create':return {profile:await modelBackends.createProfile(p)};
-    case 'models.profile.delete':return await modelBackends.removeProfile(String(p.id||''));
+    case 'models.profile.create': {
+      const profile = await modelBackends.createProfile(p);
+      const provider = await router.setEnabled('model-api', true);
+      const adapter = router.resolve('model-api');
+      await adapter.check({force:true});
+      emit('agents.providers', {providers:[adapter.cap]});
+      return {profile, provider};
+    }
+    case 'models.profile.delete': {
+      const profiles = await modelBackends.listProfiles();
+      const id = String(p.id || '');
+      if (profiles.length === 1 && [...runProviders.values()].includes('model-api'))
+        throw new Error('A Model API task is running. Stop it before deleting the last profile.');
+      const result = await modelBackends.removeProfile(id);
+      const remaining = await modelBackends.listProfiles();
+      if (!remaining.length && router.resolve('model-api')) {
+        await router.setEnabled('model-api', false);
+      } else if (remaining.length) {
+        const adapter = router.resolve('model-api');
+        await adapter.check({force:true});
+        emit('agents.providers', {providers:[adapter.cap]});
+      }
+      return result;
+    }
     case 'models.catalog':return {models:await modelBackends.listModels(String(p.profileId||''),{force:p.force===true})};
     case 'agents.providers':return {providers:router.active().map(a=>a.cap),registry:router.describe()};
     case 'agents.providers.check': {
