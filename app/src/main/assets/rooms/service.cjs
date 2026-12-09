@@ -21,7 +21,7 @@ const router=new ProviderRouter({create:descriptor=>{
   if(descriptor.adapter==='acp'&&descriptor.id==='opencode')return new OpenCodeProvider({root,host,emit});
   throw new Error('지원하지 않는 연결 방식입니다.');
 }});
-const runs=new Map();
+const runs=new Map(),runProviders=new Map();
 let providerChecks=Promise.resolve();
 
 function resolveRunner(id){
@@ -40,7 +40,7 @@ function start(p) {
   const member={id:p.memberId,model:String(p.model||''),effort:String(p.effort||''),approvalMode:p.approvalMode||'ask',session:{id:String(p.nativeSession||'')}};
   const controller=new AbortController(),signal=controller.signal;let text='';
   const send=(kind,data={})=>emit('agents.event',{runId,kind,...data});
-  runs.set(runId,controller);
+  runs.set(runId,controller);runProviders.set(runId,p.provider);
   (async()=>{
     await provider.validate(member);
     if(signal.aborted)throw new Error('발언이 중지되었습니다.');
@@ -56,7 +56,7 @@ function start(p) {
     if(!result.sessionId)throw new Error('공급자가 세션 ID를 반환하지 않았습니다.');
     send('final',{text:final,sessionId:result.sessionId});
   })().catch(error=>send('error',{message:redact(String(error?.message||error)).slice(0,1000),interrupted:signal.aborted,terminationConfirmed:error?.terminationConfirmed===true}))
-    .finally(()=>runs.delete(runId));
+    .finally(()=>{runs.delete(runId);runProviders.delete(runId);});
   return {ok:true};
 }
 function stop(runId){const controller=runs.get(String(runId||''));controller?.abort();return {ok:true};}
@@ -68,6 +68,15 @@ async function action(method,p={}) {
     catch(error){if(error.code==='provider-unknown')throw new Error('에이전트를 선택해 주세요.');throw error;}
   };
   switch(method) {
+    case 'agents.provider.enable': {
+      if (p.provider !== 'opencode') throw new Error('명시적 실험 활성화가 허용되지 않는 공급자입니다.');
+      if (typeof p.enabled !== 'boolean') throw new Error('활성화 값이 올바르지 않습니다.');
+      if (!p.enabled && [...runProviders.values()].includes('opencode'))
+        throw new Error('OpenCode 작업이 실행 중입니다. 작업을 중지한 뒤 비활성화해 주세요.');
+      const provider = await router.setEnabled('opencode', p.enabled);
+      emit('agents.providers', {providers:[provider]});
+      return {provider};
+    }
     case 'agents.providers':return {providers:router.active().map(a=>a.cap),registry:router.describe()};
     case 'agents.providers.check': {
       // One at a time: PRoot CLIs started together slow each other past their time limits.
