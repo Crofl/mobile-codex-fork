@@ -63,7 +63,7 @@
         try {
           const result = await call('agents.tasks.list', { limit: 100 });
           render(result.tasks || []);
-          $('agent-task-status').textContent = t('작업 기록 업데이트 완료');
+          $('agent-task-status').textContent = result.warning ? t('손상된 이전 작업 기록을 별도 보관했습니다.') + ' ' + result.warning : t('작업 기록 업데이트 완료');
         } catch (error) {
           $('agent-task-status').textContent = error.message;
         } finally { $('agent-task-refresh').disabled = false; }
