@@ -46,6 +46,7 @@ final class AccountProfiles {
         ensureDirectory(profilesRoot);
         recoverInterruptedSwitch();
         recoverInterruptedAddLogin();
+        migrateLegacyProfiles();
         restoreActiveIfMissing(activeKey());
     }
 
@@ -130,7 +131,7 @@ final class AccountProfiles {
         String previousSecretRef = readMetadata(directory).optString("secretRef");
         String secretRef = secrets.put("codex-profile:" + key + ":" + UUID.randomUUID(),
             new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
-        JSONObject metadata = obj("email", identity.email,
+        JSONObject metadata = obj("schemaVersion", 1, "email", identity.email,
             "planType", identity.planType,
             "accountId", identity.accountId,
             "subject", identity.subject,
@@ -367,6 +368,45 @@ final class AccountProfiles {
         else Files.deleteIfExists(liveAuth.toPath());
         if (!backupRef.isBlank()) secrets.delete(backupRef);
         Files.deleteIfExists(marker.toPath());
+    }
+
+    /** Migrate legacy plaintext snapshots once, then remove the old files. */
+    private void migrateLegacyProfiles() throws IOException {
+        File[] directories = profilesRoot.listFiles();
+        if (directories == null) return;
+        for (File directory : directories) {
+            String key = directory.getName();
+            if (!directory.isDirectory() || !validKey(key)) continue;
+            File legacyAuth = new File(directory, AUTH);
+            JSONObject metadata = readMetadata(directory);
+            String existingRef = metadata.optString("secretRef");
+            if (!existingRef.isBlank() && secrets.contains(existingRef)) {
+                Files.deleteIfExists(legacyAuth.toPath());
+                continue;
+            }
+            if (!legacyAuth.isFile()) continue;
+            JSONObject auth = readJson(legacyAuth);
+            Identity identity = identity(auth);
+            if (!identity.hasAuth) continue;
+            String secretRef = secrets.put("codex-profile:" + key + ":migration:" + UUID.randomUUID(),
+                Files.readString(legacyAuth.toPath(), StandardCharsets.UTF_8));
+            try {
+                metadata.put("schemaVersion", 1);
+                if (metadata.optString("email").isBlank()) metadata.put("email", identity.email);
+                if (metadata.optString("planType").isBlank()) metadata.put("planType", identity.planType);
+                if (metadata.optString("accountId").isBlank()) metadata.put("accountId", identity.accountId);
+                if (metadata.optString("subject").isBlank()) metadata.put("subject", identity.subject);
+                metadata.put("secretRef", secretRef);
+                if (!metadata.has("needsLogin")) metadata.put("needsLogin", false);
+                metadata.put("updatedAt", System.currentTimeMillis());
+            } catch (Exception error) {
+                secrets.delete(secretRef);
+                throw new IOException(t("저장된 계정 정보를 마이그레이션하지 못했습니다."), error);
+            }
+            try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
+            catch (IOException error) { secrets.delete(secretRef); throw error; }
+            Files.deleteIfExists(legacyAuth.toPath());
+        }
     }
 
     private void recoverInterruptedAddLogin() throws IOException {
