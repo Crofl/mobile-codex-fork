@@ -366,5 +366,46 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
 
 
 
+    def test_copilot_acp_arguments_deny_native_tools_and_allow_only_mobile_mcp(self):
+        args = runtime.copilot_acp_arguments('/root/.copilot-cli/node_modules/.bin/copilot')
+        self.assertEqual(args[:4], ['/root/.copilot-cli/node_modules/.bin/copilot', '--acp', '--stdio', '--no-auto-update'])
+        self.assertIn('--disable-builtin-mcps', args)
+        self.assertIn('--deny-tool=read', args)
+        self.assertIn('--deny-tool=write', args)
+        self.assertIn('--deny-tool=shell', args)
+        self.assertIn('--deny-tool=url', args)
+        self.assertIn('--deny-tool=memory', args)
+        self.assertIn('--allow-tool=mobile', args)
+        self.assertFalse(any(arg in ('--allow-all', '--allow-all-tools', '--yolo') for arg in args))
+        with self.assertRaises(ValueError):
+            runtime.copilot_acp_arguments('copilot')
+        with self.assertRaises(ValueError):
+            runtime.copilot_acp_arguments('/tmp/copilot;touch-pwned')
+
+    def test_copilot_probe_uses_only_login_marker_and_never_parses_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {'COPILOT_HOME': directory}
+            with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', return_value=(0, '1.2.3\\n', '')):
+                signed_out = runtime.copilot_probe('/usr/bin/copilot', env)
+                self.assertEqual((signed_out['state'], signed_out['auth']), ('login_required', 'signed_out'))
+                Path(directory, '.mobile-codex-login-ok').write_text('ok\\n', encoding='utf-8')
+                ready = runtime.copilot_probe('/usr/bin/copilot', env)
+                self.assertEqual((ready['state'], ready['auth']), ('ready', 'signed_in'))
+                self.assertEqual(ready['models'][0]['id'], 'account-default')
+                self.assertFalse(ready['usageAvailable'])
+
+    def test_copilot_environment_isolated_and_ignores_inherited_tokens(self):
+        inherited = {'GH_TOKEN': 'must-not-leak', 'GITHUB_TOKEN': 'also-secret',
+                     'COPILOT_GITHUB_TOKEN': 'other-account', 'COPILOT_PROVIDER_API_KEY': 'byok-secret'}
+        with patch.dict(os.environ, inherited, clear=False), patch.object(runtime.Path, 'mkdir'), \\
+             patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod'):
+            env = runtime.environment('copilot')
+        self.assertIn('/copilot/', env['HOME'])
+        self.assertEqual(env['COPILOT_AUTO_UPDATE'], 'false')
+        self.assertEqual(env['COPILOT_HOME'], str(Path(env['HOME']) / '.copilot'))
+        for key in inherited:
+            self.assertNotIn(key, env)
+
+
 if __name__ == '__main__':
     unittest.main()
