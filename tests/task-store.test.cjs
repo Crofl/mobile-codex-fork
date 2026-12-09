@@ -38,6 +38,29 @@ test('task lifecycle persists states and bounded event metadata without prompts 
   } finally { temp.cleanup(); }
 });
 
+test('task-store reload whitelists metadata and discards injected prompt and event payload fields', () => {
+  const temp = tempStore();
+  try {
+    fs.writeFileSync(temp.file, JSON.stringify({
+      schemaVersion: 1,
+      tasks: [{
+        runId: 'run-safe', sessionId: 'chat-safe', provider: 'opencode', memberId: 'member-safe',
+        state: 'completed', createdAt: 1, updatedAt: 2, prompt: 'DO NOT KEEP THIS PROMPT',
+        events: [{ kind: 'tool', at: 2, args: { token: 'DO NOT KEEP THIS TOKEN' }, text: 'private delta' }],
+        recovery: null,
+      }],
+    }));
+    const store = new TaskStore(temp.file);
+    const task = store.get('run-safe');
+    assert.equal('prompt' in task, false);
+    assert.equal('text' in task.events[0], false);
+    assert.equal('args' in task.events[0], false);
+    const saved = fs.readFileSync(temp.file, 'utf8');
+    assert.equal(saved.includes('DO NOT KEEP THIS PROMPT'), false);
+    assert.equal(saved.includes('DO NOT KEEP THIS TOKEN'), false);
+  } finally { temp.cleanup(); }
+});
+
 test('interrupted tasks enter recovery without replaying actions', async () => {
   const temp = tempStore();
   try {
