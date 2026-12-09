@@ -1627,5 +1627,7 @@
   "작업 기록 및 복구": "Task history and recovery",
   "실행 상태, 승인 및 세션 메타데이터만 저장합니다. 프롬프트와 응답 텍스트는 이 기록에 저장하지 않으며, 중단된 작업을 자동으로 다시 실행하지 않습니다.": "Only execution state, approval and session metadata are stored. Prompts and response text are not saved in this history, and interrupted tasks are never replayed automatically.",
   "작업 기록 새로 고침": "Refresh task history",
-  "작업 기록을 아직 불러오지 않았습니다.": "Task history has not been loaded yet."
+  "작업 기록을 아직 불러오지 않았습니다.": "Task history has not been loaded yet.",
+  "계정 전환 복구 정보를 찾지 못했습니다.": "Could not find account-switch recovery data.",
+  "저장된 계정 정보를 마이그레이션하지 못했습니다.": "Could not migrate saved account information."
 }
