@@ -16,10 +16,29 @@ final class AccountProfiles {
     private static final String AUTH = "auth.json";
     private static final String ADD_LOGIN_MARKER = ".add-login.json";
     private static final String SWITCH_MARKER = ".switch.json";
-    private static final String SWITCH_BACKUP = ".switch-auth-backup";
+    interface SecretStore {
+        String put(String name, String value) throws IOException;
+        String get(String reference) throws IOException;
+        boolean contains(String reference) throws IOException;
+        void delete(String reference) throws IOException;
+    }
+    private static final class VaultStore implements SecretStore {
+        private final SecretVault vault;
+        VaultStore(SecretVault vault) { this.vault = vault; }
+        public String put(String name, String value) throws IOException { return vault.put(name, value); }
+        public String get(String reference) throws IOException { return vault.get(reference); }
+        public boolean contains(String reference) throws IOException { return vault.contains(reference); }
+        public void delete(String reference) throws IOException { vault.delete(reference); }
+    }
     private final File liveAuth, root, profilesRoot, activeFile;
+    private final SecretStore secrets;
 
     AccountProfiles(File codexHome, File filesDir) throws IOException {
+        this(codexHome, filesDir, new VaultStore(new SecretVault(filesDir)));
+    }
+
+    AccountProfiles(File codexHome, File filesDir, SecretStore secrets) throws IOException {
+        this.secrets = Objects.requireNonNull(secrets);
         liveAuth = child(codexHome, AUTH);
         root = child(filesDir, "account-profiles");
         profilesRoot = child(root, "profiles");
@@ -47,7 +66,7 @@ final class AccountProfiles {
     boolean needsIsolatedRelogin() {
         String key = activeKey();
         return !key.isEmpty() && readMetadata(new File(profilesRoot, key)).optBoolean("needsLogin", false)
-            && (hasSavedLogin() || savedAuthForMissingLive(key) != null);
+            && (hasSavedLogin() || hasSavedAuthSnapshot(key));
     }
 
     JSONArray list() {
@@ -57,8 +76,9 @@ final class AccountProfiles {
         if (entries == null) return result;
         Arrays.sort(entries, Comparator.comparing(File::getName));
         for (File directory : entries) {
-            if (!validKey(directory.getName()) || !new File(directory, AUTH).isFile()) continue;
+            if (!validKey(directory.getName())) continue;
             JSONObject metadata = readMetadata(directory);
+            try { if (!secrets.contains(metadata.optString("secretRef"))) continue; } catch (IOException unavailable) { continue; }
             result.put(obj("key", directory.getName(),
                 "email", metadata.optString("email"),
                 "planType", metadata.optString("planType"),
@@ -107,14 +127,17 @@ final class AccountProfiles {
         String key = matching.isEmpty() ? uniqueKey(identity) : matching;
         File directory = profileDirectory(key);
         ensureDirectory(directory);
-        copyAtomic(source, new File(directory, AUTH));
+        String secretRef = secrets.put("codex-profile:" + key,
+            new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
         JSONObject metadata = obj("email", identity.email,
             "planType", identity.planType,
             "accountId", identity.accountId,
             "subject", identity.subject,
+            "secretRef", secretRef,
             "needsLogin", false,
             "updatedAt", System.currentTimeMillis());
-        writeAtomic(new File(directory, "profile.json"), metadata.toString());
+        try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
+        catch (IOException error) { secrets.delete(secretRef); throw error; }
         if (activate) writeAtomic(activeFile, key + "\n");
         return publicProfile(key, metadata, activate && key.equals(activeKey()));
     }
