@@ -155,7 +155,8 @@ test('immediate resend waits for the cancelled CLI and uses a fresh process',{ti
 const configureDownloadUser=engineSource.match(/String configureDownloadUser =\s*([\s\S]+?";)/)[1]
  .match(/"(?:[^"\\]|\\.)*"/g).map(literal=>JSON.parse(literal)).join('')
  .replaceAll('pacman-conf','fixture_pacman_conf').replace('/etc/pacman.conf','./pacman.conf');
-const installPackages=JSON.parse(engineSource.match(/String installPackages = (".*");/)[1]);
+const installPackages=JSON.parse(engineSource.match(/String installPackages = ("(?:[^"\\\\]|\\\\.)*")/)[1])+'>&2';
+assert.ok(engineSource.includes('"copilot".equals(provider) ? "nodejs npm "'));
 const installBootstrap=configureDownloadUser+installPackages+' && ';
 const freshPacmanConfig='[options]\nDownloadUser = alpm\n\n[aur]\nInclude = /etc/pacman.d/mirrorlist\n';
 const configuredPacmanConfig=freshPacmanConfig.replace('alpm','root');
