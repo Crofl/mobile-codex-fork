@@ -1,6 +1,8 @@
 'use strict';
 
 const { OpenCodeProvider } = require('./opencode-provider.cjs');
+const { createOpenCodeAcpClient } = require('./opencode-acp.cjs');
+const { terminate } = require('./providers.cjs');
 
 /**
  * GitHub Copilot's official ACP server is preview software. Reuse the same
@@ -28,6 +30,49 @@ class CopilotProvider extends OpenCodeProvider {
     this.cap.models = [{ id: 'account-default', label: 'Copilot account default', efforts: [] }];
     this.cap.nativeApproval = true;
     this.cap.approval = 'android-approval';
+  }
+
+  // The local marker records a successful OAuth flow, not current token validity.
+  // Verify the official ACP session with /usage (an informational CLI command that
+  // does not invoke a model) before advertising the provider as ready.
+  async probe() {
+    await super.probe();
+    if (this.cap.state !== 'ready') return this.cap;
+    let child, client, timer;
+    try {
+      child = await this.launch('acp');
+      child.stderr.resume();
+      client = createOpenCodeAcpClient(child, { cwd: '/workspace', mcpServers: [] });
+      await client.initialize();
+      await client.createSession();
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), 45000);
+      const result = await client.prompt('/usage', { signal: controller.signal });
+      if (/authentication required|not signed in|please log in|login required|unauthorized/i.test(result.text || ''))
+        throw new Error('Copilot login is no longer valid. Sign in again.');
+      this.settle({
+        state: 'ready', auth: 'signed_in', version: this.cap.version,
+        models: this.cap.models, usage: [], usageAvailable: false,
+        transport: 'app-linux', resume: true, streaming: true,
+        reason: 'Copilot ACP session health check passed. Usage details are not available yet.',
+      });
+    } catch (error) {
+      const message = String(error?.message || error);
+      const authFailure = /authentication|unauthorized|not signed in|login required|please log in|token expired/i.test(message);
+      this.settle({
+        state: authFailure ? 'login_required' : 'unverified',
+        auth: authFailure ? 'signed_out' : 'unknown',
+        version: this.cap.version,
+        models: this.cap.models,
+        reason: authFailure ? 'GitHub Copilot login has expired. Sign in again.' : 'Copilot ACP health check failed: ' + message.slice(0, 240),
+      });
+    } finally {
+      clearTimeout(timer);
+      try { await client?.dispose(); } catch {}
+      await terminate(child);
+    }
+    this.emit('agents.providers', { providers: [this.cap] });
+    return this.cap;
   }
 }
 
