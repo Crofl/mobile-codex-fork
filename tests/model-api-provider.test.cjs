@@ -45,6 +45,23 @@ test('Model API catalogs namespace model IDs by profile and exposes only verifie
   assert.deepEqual(cap.modes, ['chat']);
 });
 
+
+test('disabled model profiles are omitted from the agent model catalog', async () => {
+  const listed = [];
+  const manager = {
+    async listProfiles() { return [
+      { id: 'off', backendId: 'groq', label: 'Disabled', enabled: false },
+      { id: 'on', backendId: 'openrouter', label: 'Enabled', enabled: true },
+    ]; },
+    async listModels(id) { listed.push(id); return [{ id: 'model-1', name: 'Model 1' }]; },
+    async chat() { return { text: 'unused' }; },
+  };
+  const provider = new ModelApiProvider({ manager });
+  const cap = await provider.check({ force: true });
+  assert.deepEqual(listed, ['on']);
+  assert.deepEqual(cap.models.map(model => model.profileId), ['on']);
+});
+
 test('Model API chat turns require explicit cost/privacy approval and stream deltas', async () => {
   const manager = fakeManager();
   const provider = new ModelApiProvider({ manager });
