@@ -3354,7 +3354,7 @@ public final class Engine {
                             + "[ \"$(pacman-conf DownloadUser)\" = root ] || { echo 'Could not configure the guest pacman download user.' >&2; exit 1; }; fi; ";
                         // Sign in can be pressed before Install CLI on a rootfs without Python.
                         // stdout belongs to the JSONL protocol; surface pacman progress on stderr.
-                        String installPackages = "pacman -Syyu --noconfirm --needed python curl ca-certificates >&2";
+                        String installPackages = "pacman -Syyu --noconfirm --needed python curl ca-certificates " + ("copilot".equals(provider) ? "nodejs npm " : "") + ">&2";
                         String bootstrap = action.equals("install")
                             ? configureDownloadUser + installPackages + " && "
                             : "if ! /usr/bin/python3 -c 'import sys' >/dev/null 2>&1; then "
