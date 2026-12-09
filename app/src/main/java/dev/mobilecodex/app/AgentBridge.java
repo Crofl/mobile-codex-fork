@@ -36,7 +36,7 @@ final class AgentBridge implements AutoCloseable {
         if(rpc!=null&&!rpc.isClosed()&&running())return;
         root.mkdirs();
         File code=new File(root,"runtime");code.mkdirs();
-        for(String name:new String[]{"service.cjs","providers.cjs","contracts.cjs","model-backends.cjs","model-api-provider.cjs","opencode-provider.cjs","copilot-provider.cjs","opencode-acp.cjs","acp-client.cjs","acp-transport.cjs","provider-registry.cjs","provider-router.cjs","permission-gate.cjs","redact.cjs","provider-events.cjs","provider-runtime.py","terminal_io.py","mobile-mcp.py","command-supervisor.py"}) {
+        for(String name:new String[]{"service.cjs","providers.cjs","contracts.cjs","task-store.cjs","model-backends.cjs","model-api-provider.cjs","opencode-provider.cjs","copilot-provider.cjs","opencode-acp.cjs","acp-client.cjs","acp-transport.cjs","provider-registry.cjs","provider-router.cjs","permission-gate.cjs","redact.cjs","provider-events.cjs","provider-runtime.py","terminal_io.py","mobile-mcp.py","command-supervisor.py"}) {
             try(InputStream in=context.getAssets().open("rooms/"+name);OutputStream out=new FileOutputStream(new File(code,name))) { byte[] buffer=new byte[8192];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count); }
         }
         // Removed in earlier builds: delete their leftovers so an updated install cannot load them.
