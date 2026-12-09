@@ -29,7 +29,9 @@ test('Codex saved profiles use the Keystore vault instead of plaintext auth.json
   assert.ok(profiles.includes('secrets.get(secretRef)'));
   assert.ok(profiles.includes('"secretRef", secretRef'));
   assert.ok(!profiles.includes('copyAtomic(source, new File(directory, AUTH))'));
-  assert.ok(!profiles.includes('new File(directory, AUTH)'));
+  assert.ok(profiles.includes('migrateLegacyProfiles()'));
+  assert.ok(profiles.includes('Files.deleteIfExists(legacyAuth.toPath())'));
+  assert.ok(profiles.includes('"schemaVersion", 1'));
   assert.ok(vault.includes('mobile-codex-account-secrets-v1'));
   assert.ok(vault.includes('AES/GCM/NoPadding'));
 });
