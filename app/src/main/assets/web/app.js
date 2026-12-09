@@ -7,6 +7,7 @@
   const pending = new Map(), requestQueue = new Map();
   let agentUi = null;
   let modelsUi = null;
+  let tasksUi = null;
   let queueSignature='', queueSteerNow=false, queueRequest=null, codexClockReceivedAt=0;
   let liveUi = null;
   let reportsUi = null;
@@ -2336,6 +2337,7 @@
   function selectSettingsTab(name) {
     if (name === 'account') agentUi?.refreshProviders();
     if (name === 'models') modelsUi?.load();
+    if (name === 'tasks') tasksUi?.load();
     document.querySelectorAll('[data-settings-tab]').forEach(button => {
       const selected = button.dataset.settingsTab === name;
       button.classList.toggle('active', selected);
@@ -3009,6 +3011,7 @@
   const resetCreditPanel = $('reset-credits');
   agentUi = window.MobileCodexAgents?.init({call, getState:()=>state, toast, show, close, closeAddMenu:()=>closeComposerAddMenu(false), closeFilePanel:()=>setFilePanelOpen(false), openAccounts:openAccountSettings, openModels:openModelSettings, usageGauge, usageTime, getCharacters:()=>characterState, characterIcon, agentAvatar, openLinuxSettings:()=>{ensureLinuxUi();selectSettingsTab('tools');show('settings-dialog');refreshLinuxStatus();$('linux-environment-card')?.scrollIntoView({block:'start'});}});
   modelsUi = window.MobileCodexModels?.init({call, toast, refreshAgents:()=>agentUi?.refreshProviders()});
+  tasksUi = window.MobileCodexTasks?.init({call});
   $('usage-limits').after(resetCreditPanel);
   viewportChanged();
   call('state').then(async initial => { render(initial); loadCharacterPacks(); recoverVoiceInput(); loadUpdates(); try { acceptPickedAttachments(await call('attachments.recover'), ''); } catch {} }).catch(e => toast(e.message));
