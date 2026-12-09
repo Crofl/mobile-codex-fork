@@ -215,6 +215,15 @@ class ModelBackendManager {
     const rows = this.profiles instanceof Map ? [...this.profiles.values()] : await this.profiles.list();
     return rows.map(publicProfile);
   }
+  async setProfileEnabled(id, enabled) {
+    if (typeof enabled !== 'boolean') throw new ModelBackendError('profile-enabled-invalid', 'The profile enabled state must be boolean.');
+    const profile = await this._profile(id, { includeDisabled: true });
+    const updated = { ...profile, enabled, updatedAt: this.clock() };
+    await this._putProfile(updated);
+    if (!enabled) this.catalogs.delete(id);
+    return publicProfile(updated);
+  }
+
   async removeProfile(id) {
     const profile = await this._profile(id, { includeDisabled: true });
     if (profile.secretRef) await this.secrets.delete(profile.secretRef);
