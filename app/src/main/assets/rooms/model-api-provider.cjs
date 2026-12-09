@@ -74,6 +74,7 @@ class ModelApiProvider {
 
   async run(input) {
     if (input.room?.mode !== 'chat') throw new Error('Model API agents support chat mode only; they cannot read or modify project files.');
+    if (input.signal?.aborted) throw new Error('The model request was cancelled.');
     const selected = this.cap.models.find(model => model.id === input.member?.model);
     if (!selected) throw new Error('The selected model profile is no longer available. Refresh the model list.');
     const prompt = String(input.prompt || '');
