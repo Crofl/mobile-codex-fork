@@ -84,13 +84,13 @@ async function start(p) {
       event:async e=>{
         if(signal.aborted)return;
         if(e.kind==='session'){
-          await taskStore.transition(runId,taskStore.get(runId)?.state||'running',{nativeSession:String(e.id||'')}).catch(()=>{});
-          await taskStore.appendEvent(runId,'session');
+          taskStore.updateSession(runId,String(e.id||'')).catch(()=>{});
+          taskStore.appendEvent(runId,'session').catch(()=>{});
           send('session',{id:e.id});
         }
         if(e.kind==='delta'){const delta=String(e.text||'');if(text.length+delta.length>1000000){controller.abort();return;}text+=delta;send('delta',{text:delta});}
-        if(e.kind==='tool'){await taskStore.appendEvent(runId,'tool');send('tool',{name:e.name||'tool'});}
-        if(e.kind==='status'){await taskStore.appendEvent(runId,'status');send('status',{status:e.status||'working'});}
+        if(e.kind==='tool'){taskStore.appendEvent(runId,'tool').catch(()=>{});send('tool',{name:e.name||'tool'});}
+        if(e.kind==='status'){taskStore.appendEvent(runId,'status').catch(()=>{});send('status',{status:e.status||'working'});}
       }});
     if(signal.aborted)throw new Error('발언이 중지되었습니다.');
     const final=String(result.text||text);
