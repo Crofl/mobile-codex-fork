@@ -16,7 +16,7 @@
 ## Not certified by this source-only handoff
 - Google/Antigravity multi-account remains blocked pending official policy/CLI verification.
 - GitHub Copilot Free agent CLI access is officially verified as limited; its in-app adapter/MCP bridge is still pending and the registry keeps it disabled. Mistral, Groq, Qwen remain disabled pending a qualifying free agent path.
-- OpenAI profile cap remains unchanged; existing profile switching is preserved.
+- Codex profile management is preserved with a hard limit of 7 distinct saved profiles, matching the agreed design.
 - No APK install, device test, or release-signature validation has yet occurred.
 
 ## Safe first build
