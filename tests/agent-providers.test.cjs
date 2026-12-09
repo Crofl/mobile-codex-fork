@@ -360,3 +360,22 @@ test('OpenCode ACP can discover the scoped mobile MCP catalog before its first p
  assert.equal(premature.code,403);
  assert.equal(calls.length,1);
 });
+
+
+test('OpenCode and Copilot account controls have English translations in both packaged catalogs',()=>{
+ const root=path.join(__dirname,'../app/src/main/assets');
+ const ui=fs.readFileSync(path.join(root,'web/agents-ui.js'),'utf8');
+ const catalog=JSON.parse(fs.readFileSync(path.join(root,'translations-en.json'),'utf8'));
+ const source=fs.readFileSync(path.join(root,'web/translations.js'),'utf8');
+ const start=source.indexOf('window.MobileCodexEnglish');
+ const open=source.indexOf('{',start),close=source.lastIndexOf('}');
+ const webCatalog=JSON.parse(source.slice(open,close+1));
+ assert.deepEqual(webCatalog,catalog);
+ const keys=[
+  '모델 백엔드 설정','실험 기능 · 비활성화됨','실험 기능 비활성화',
+  "브라우저에서 로그인하고 필요한 코드를 입력해 주세요. 첫 설정까지 마치면 '로그인 마침'을 눌러 주세요.",
+  '{provider} 로그인'
+ ];
+ for(const key of keys) assert.ok(catalog[key],'Missing English translation: '+key);
+ for(const key of keys) assert.ok(ui.includes(key),'Account UI no longer references translation key: '+key);
+});
