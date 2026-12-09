@@ -33,7 +33,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'agy', displayName: 'Antigravity (Gemini)', adapter: 'cli', executable: 'agy',
     status: 'experimental', enabledByDefault: true, legacy: true,
-    profiles: Object.freeze({ max: 1, supported: false }),
+    profiles: Object.freeze({ supported: false }),
     capabilities: Object.freeze({ modelListing: true, resume: true, streaming: true, nativeAutoReview: false, usage: false,
       approvalModes: Object.freeze(['ask', 'allow-all']) }),
     docs: null, verifiedFreeOn: null,
@@ -42,7 +42,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'copilot', displayName: 'GitHub Copilot', adapter: null, executable: 'copilot',
     status: 'verified-free', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ max: 1, supported: false }),
+    profiles: Object.freeze({ supported: false }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: 'https://docs.github.com/en/copilot/get-started/cli-quickstart', verifiedFreeOn: '2026-12-08',
     note: 'Official Copilot CLI supports programmatic agent mode on Free with limited included AI credits. App adapter and mobile MCP permission bridge are not implemented; never enable paid overage or paid fallback.',
@@ -50,7 +50,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'mistral', displayName: 'Mistral', adapter: null, executable: null,
     status: 'planned', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ max: 1, supported: false }),
+    profiles: Object.freeze({ supported: false }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: null, verifiedFreeOn: null,
     note: 'Candidate. The free agent path is not verified.',
@@ -58,7 +58,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'groq', displayName: 'Groq', adapter: null, executable: null,
     status: 'planned', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ max: 1, supported: false }),
+    profiles: Object.freeze({ supported: false }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: null, verifiedFreeOn: null,
     note: 'An API free tier alone is not an agent CLI. No official agent path is verified.',
@@ -66,7 +66,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'qwen', displayName: 'Qwen Code', adapter: null, executable: null,
     status: 'unavailable', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ max: 1, supported: false }),
+    profiles: Object.freeze({ supported: false }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: 'https://github.com/QwenLM/qwen-code', verifiedFreeOn: null,
     note: 'No current official free agent entitlement has been verified for this integration; keep disabled.',
