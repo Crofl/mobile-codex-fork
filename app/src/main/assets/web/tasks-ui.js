@@ -54,6 +54,38 @@
           session.className = 'muted';
           session.textContent = task.nativeSession ? t('공급자 세션 ID') + ': ' + task.nativeSession : t('공급자 세션 ID 없음');
           card.append(session);
+          const recoveryArea = document.createElement('div');
+          recoveryArea.className = 'agent-task-recovery';
+          const recoveryButton = document.createElement('button');
+          recoveryButton.type = 'button';
+          recoveryButton.className = 'secondary-button';
+          recoveryButton.textContent = t('이 작업의 복구 사본 확인');
+          recoveryButton.addEventListener('click', async () => {
+            recoveryButton.disabled = true;
+            recoveryArea.replaceChildren();
+            try {
+              const result = await call('recovery.list', { taskId: task.runId });
+              const entries = result.entries || [];
+              if (!entries.length) {
+                const note = document.createElement('small');
+                note.className = 'muted';
+                note.textContent = t('같은 프로젝트를 선택했는지 확인하세요. 이 작업에 연결된 파일 복구 사본이 없습니다.');
+                recoveryArea.append(note);
+              }
+              for (const entry of entries) {
+                const row = document.createElement('small');
+                row.className = 'muted';
+                row.textContent = (entry.operation || 'file change') + ' · ' + entry.path + ' · ' + date(entry.timestamp);
+                recoveryArea.append(row);
+              }
+            } catch (error) {
+              const note = document.createElement('small');
+              note.className = 'muted';
+              note.textContent = error.message;
+              recoveryArea.append(note);
+            } finally { recoveryButton.disabled = false; }
+          });
+          card.append(recoveryButton, recoveryArea);
           target.append(card);
         }
       }
