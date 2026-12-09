@@ -35,7 +35,7 @@
         else {
           const current = {...catalog[at]};
           // A disabled descriptor must not retain a previous signed-in runtime state.
-          if (p.id === 'opencode' && p.status === 'experimental' && p.enabled === false) {
+          if (['opencode','copilot'].includes(p.id) && p.status === 'experimental' && p.enabled === false) {
             for (const key of ['state','auth','reason','version','models','usage','usageUpdatedAt']) delete current[key];
           }
           catalog[at] = {...current, ...p};
@@ -43,16 +43,16 @@
       }
       renderAccounts(); renderPanel(); if (!$('invite-dialog').hidden && $('invite-dialog').open) renderInvite();
     }
-    const OPENCODE_OPT_IN_KEY = 'mobile-codex-opencode-enabled';
-    function opencodeOptInSaved() {
-      try { return localStorage.getItem(OPENCODE_OPT_IN_KEY) === '1'; } catch { return false; }
+    const optInKey = id => 'mobile-codex-provider-enabled-' + id;
+    function optInSaved(id) {
+      try { return localStorage.getItem(optInKey(id)) === '1'; } catch { return false; }
     }
-    function saveOpenCodeOptIn(enabled) {
-      try { localStorage.setItem(OPENCODE_OPT_IN_KEY, enabled ? '1' : '0'); } catch {}
+    function saveOptIn(id, enabled) {
+      try { localStorage.setItem(optInKey(id), enabled ? '1' : '0'); } catch {}
     }
     async function activateProvider(id, enabled = true) {
       const result = await call('agents.provider.enable', {provider:id, enabled});
-      if (id === 'opencode') saveOpenCodeOptIn(enabled);
+      if (['opencode','copilot'].includes(id)) saveOptIn(id, enabled);
       if (result?.provider) mergeProviders([result.provider]);
       return result?.provider || null;
     }
@@ -63,9 +63,9 @@
         const summary = await call('agents.providers');
         mergeProviders(summary.registry || []);
         mergeProviders(summary.providers || []);
-        const openCode = (summary.registry || []).find(p => p.id === 'opencode');
-        if (opencodeOptInSaved() && openCode?.status === 'experimental' && openCode.enabled !== true) {
-          await activateProvider('opencode', true);
+        for (const id of ['opencode','copilot']) {
+          const descriptor = (summary.registry || []).find(p => p.id === id);
+          if (optInSaved(id) && descriptor?.status === 'experimental' && descriptor.enabled !== true) await activateProvider(id, true);
         }
         const checked = await call('agents.providers.check', {force});
         mergeProviders(checked.providers || []);
@@ -279,7 +279,7 @@
     }
 
     // ---- Account cards and CLI setup (Settings → Account) ------------------------------
-    const providerIds = ['claude', 'agy', 'opencode'];
+    const providerIds = ['claude', 'agy', 'opencode', 'copilot'];
     function setupState(id) { if (!setupStates.has(id)) setupStates.set(id, {running:false, text:'', screen:null, loginLink:null, action:'login'}); return setupStates.get(id); }
     /** Claude's /usage rows are English sentences; name the common ones in the app's language. */
     function usageLabel(label) {
@@ -301,13 +301,13 @@
     }
     function renderAccounts() { for (const [id, ui] of accountCards) {
       const info = catalog.find(c => c.id === id) || {}, progress = setupState(id), name = accountName(id);
-      const optInRequired = id === 'opencode' && info.status === 'experimental' && info.enabled !== true;
+      const optInRequired = ['opencode','copilot'].includes(id) && info.status === 'experimental' && info.enabled !== true;
       ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…')
         : optInRequired ? '실험 기능 · 비활성화됨' : PROVIDER_STATE[info.state] || '확인 전');
       ui.detail.textContent = info.reason || info.version || (optInRequired
-        ? t('실험 기능입니다. 활성화하면 OpenCode CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.')
+        ? t('Fitur eksperimental. Aktifkan untuk memasang CLI dan menghubungkan akun resmi provider ini.')
         : t('설치 및 로그인 상태를 확인해 주세요.'));
-      ui.enable.hidden = id !== 'opencode' || info.status !== 'experimental';
+      ui.enable.hidden = !['opencode','copilot'].includes(id) || info.status !== 'experimental';
       ui.enable.textContent = t(info.enabled === true ? '실험 기능 비활성화' : '실험 기능 활성화');
       ui.enable.className = info.enabled === true ? 'secondary-button' : 'primary-button';
       ui.enable.disabled = !!progress.running;
