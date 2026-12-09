@@ -8,7 +8,7 @@ Maintain independent registries for agent runtimes (session, planning, tools, ex
 |---|---|---|---|
 | Codex | Primary | Existing official-supported runtime | Up to 100 local profiles, manual selection, after stress tests |
 | Antigravity | Primary | Official CLI/ACP/headless path | Multi-profile only if documented and supported |
-| GitHub Copilot CLI | Primary | Official CLI/agent mode | Official GitHub auth; profiles only if supported |
+| GitHub Copilot CLI | Primary | Official CLI ACP server (`copilot --acp`) | Official GitHub OAuth; profiles only if supported and isolated |
 | OpenCode | Primary | ACP over stdio / JSON-RPC | Official provider/auth configuration |
 | Claude Code | Optional legacy | Existing official CLI path | Single configured profile in this roadmap |
 
