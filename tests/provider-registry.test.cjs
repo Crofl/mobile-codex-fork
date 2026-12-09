@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const registry=require('../app/src/main/assets/rooms/provider-registry.cjs');
 
 const base={id:'sample',displayName:'Sample',adapter:null,status:'planned',enabledByDefault:false,legacy:false,
-  profiles:{max:1,supported:false},capabilities:{approvalModes:['ask']},docs:null,verifiedFreeOn:null};
+  profiles:{supported:false},capabilities:{approvalModes:['ask']},docs:null,verifiedFreeOn:null};
 const with_=patch=>({...base,...patch});
 
 test('built-in registry is valid and keeps the 0.4.8 providers enabled as legacy',()=>{
@@ -72,4 +72,12 @@ test('publicView exposes status and capability data but no internal notes',()=>{
   assert.equal(view.id,'claude');assert.equal(view.enabled,true);
   assert.equal('note' in view,false);
   assert.deepEqual(view.capabilities.approvalModes,['ask','allow-all','auto-review']);
+});
+
+
+test('provider registry never exposes an application-defined profile count cap',()=>{
+  for(const provider of registry.PROVIDERS) {
+    assert.equal('max' in (provider.profiles||{}),false,provider.id);
+    assert.equal('maxProfiles' in registry.publicView(provider,{}),false,provider.id);
+  }
 });
