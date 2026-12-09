@@ -358,12 +358,23 @@ def opencode_probe(binary, env):
                 'reason': 'Status akun atau daftar model OpenCode tidak dapat diperiksa.', 'models': []}
     try:
         auth_data = json.loads(auth_text)
-        if isinstance(auth_data, dict):
-            auth_rows = (auth_data.get('auth') or auth_data.get('providers') or auth_data.get('accounts')
-                         or ([auth_data] if 'provider' in auth_data else auth_data))
-        else:
+        if isinstance(auth_data, list):
             auth_rows = auth_data
-        authenticated = isinstance(auth_rows, (list, dict)) and len(auth_rows) > 0
+        elif isinstance(auth_data, dict):
+            auth_key = next((key for key in ('auth', 'providers', 'accounts') if key in auth_data), None)
+            if auth_key is not None:
+                auth_rows = auth_data[auth_key]
+            elif 'provider' in auth_data:
+                auth_rows = [auth_data]
+            elif not auth_data:
+                auth_rows = []
+            else:
+                raise ValueError('Unrecognized OpenCode auth-list object')
+        else:
+            raise ValueError('Unrecognized OpenCode auth-list format')
+        if not isinstance(auth_rows, (list, dict)):
+            raise ValueError('Unrecognized OpenCode auth-list entries')
+        authenticated = len(auth_rows) > 0
     except (ValueError, TypeError):
         return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
                 'reason': 'Format status akun OpenCode tidak dikenali; tidak menganggap akun sudah login.', 'models': []}
