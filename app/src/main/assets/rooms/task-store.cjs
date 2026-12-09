@@ -194,7 +194,7 @@ class TaskStore {
   }
 
   async appendEvent(runId, kind) {
-    if (!['tool', 'approval', 'session', 'delta', 'status'].includes(kind)) return false;
+    if (!['tool', 'approval', 'session', 'status'].includes(kind)) return false;
     return this._mutate(() => {
       const task = this.records.find(item => item.runId === runId);
       if (!task) return false;
