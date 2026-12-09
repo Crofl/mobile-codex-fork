@@ -113,6 +113,28 @@ test('task store is packaged, allowlisted and surfaced in the recovery settings 
   assert.ok(!ui.includes('promptText'));
 });
 
+test('task history UI has English coverage for states and recovery messages', () => {
+  const root = path.join(__dirname, '../app/src/main/assets');
+  const ui = fs.readFileSync(path.join(root, 'web/tasks-ui.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, 'translations-en.json'), 'utf8'));
+  const translationSource = fs.readFileSync(path.join(root, 'web/translations.js'), 'utf8');
+  const start = translationSource.indexOf('window.MobileCodexEnglish');
+  const open = translationSource.indexOf('{', start), close = translationSource.lastIndexOf('}');
+  const webCatalog = JSON.parse(translationSource.slice(open, close + 1));
+  assert.deepEqual(webCatalog, catalog);
+  const keys = [
+    '대기 중','분석 중','계획 중','승인 대기','실행 중','테스트 중','취소 중','복구 필요','완료','실패','취소됨',
+    '저장된 작업 기록이 없습니다.','프로젝트 정보 없음','이벤트',
+    '공급자 세션을 수동으로 이어갈 수 있는지 확인하세요.',
+    '원격 세션은 복구할 수 없으며, 새 요청에 필요한 문맥만 확인할 수 있습니다.',
+    '마지막 오류','공급자 세션 ID','공급자 세션 ID 없음','작업 기록을 불러오는 중…','작업 기록 업데이트 완료',
+  ];
+  for (const key of keys) assert.ok(catalog[key], 'Missing task translation: ' + key);
+  assert.ok(html.includes('작업 기록 및 복구'));
+  assert.ok(ui.includes("call('agents.tasks.list'"));
+});
+
 test('task store rejects corrupt and unsupported schemas', () => {
   const temp = tempStore();
   try {
