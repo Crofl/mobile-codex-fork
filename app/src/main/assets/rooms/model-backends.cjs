@@ -124,7 +124,7 @@ class FileProfileStore {
     let rows;
     try { rows = JSON.parse(fs.readFileSync(this.file, 'utf8')); }
     catch { throw new ModelBackendError('profile-store-corrupt', 'The model profile store is unreadable.'); }
-    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.id !== 'string' || !ID.test(row.id) ||
+    if (!Array.isArray(rows) || rows.some(row => !row || row.contractVersion != null && row.contractVersion !== MODEL_BACKEND_CONTRACT_VERSION || typeof row.id !== 'string' || !ID.test(row.id) ||
       !BACKEND_BY_ID.has(row.backendId) || typeof row.endpoint !== 'string' && row.endpoint !== null ||
       row.secretRef != null && typeof row.secretRef !== 'string')) {
       throw new ModelBackendError('profile-store-corrupt', 'The model profile store has an invalid structure.');
