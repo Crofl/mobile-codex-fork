@@ -81,7 +81,7 @@ class OpenCodeProvider extends CliProvider {
         await session.client.initialize();
         if (member.session.id) await session.client.resumeSession(member.session.id);
         else await session.client.createSession();
-        if (member.model) await session.client.setConfigOption('model', member.model);
+        if (member.model && !(this.providerId === 'copilot' && member.model === 'account-default')) await session.client.setConfigOption('model', member.model);
         session.signature = signatureFor(session.client.sessionId);
         this.sessions.set(key, session);
         input.event({ kind: 'session', id: session.client.sessionId });
