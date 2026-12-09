@@ -41,7 +41,7 @@ Commit `7f46530` is the unmodified 0.4.8 baseline; subsequent commits contain th
 ## Open decisions for the owner
 
 1. Approve the Phase 2 matrix (02). Until then, no provider beyond claude and agy may be enabled.
-2. The agreed Codex profile cap is 7; source and regression tests enforce rejection of an 8th distinct profile.
+2. Codex account profiles have no application-defined count cap; the regression test creates 129 distinct profiles and verifies the 129th is saved.
 3. Verify Google's terms for third-party tools that run `agy --print` (04). This decides whether Phase 5 can happen.
 4. Choose the release identity. A fork signed with its own key cannot update the official app in place. Changing applicationId would install it alongside the original.
 5. Choose whether the legacy experimental providers (claude, agy) stay enabled. Both shipped in 0.4.8 and are kept as-is.
