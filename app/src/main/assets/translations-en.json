@@ -1602,5 +1602,6 @@
   "예: Gemini 개인 계정": "Example: Personal Gemini account",
   "API 엔드포인트(필요한 경우)": "API endpoint (if required)",
   "모델 프로필 추가": "Add model profile",
-  "모델 백엔드 준비 전": "Model backend not loaded"
+  "모델 백엔드 준비 전": "Model backend not loaded",
+  "Gemini, Groq, OpenRouter, Ollama 및 호환 API 계정을 관리합니다. 모델 제공자는 에이전트와 별도로 관리되며, 실제 연결은 지원되는 에이전트에서만 사용할 수 있습니다. Model API 에이전트는 채팅만 지원하며, 매 요청마다 전송과 잠재적 비용에 대한 승인을 요청합니다.": "Manage Gemini, Groq, OpenRouter, Ollama, and compatible API accounts. Model providers are separate from agents and can be used only with agents that support them. The Model API agent is chat-only and asks for approval before every request, including potential costs."
 }
