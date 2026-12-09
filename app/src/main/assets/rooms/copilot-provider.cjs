@@ -25,6 +25,7 @@ class CopilotProvider extends OpenCodeProvider {
       },
     }, 'copilot');
     this.cap.name = 'GitHub Copilot';
+    this.cap.models = [{ id: 'account-default', label: 'Copilot account default', efforts: [] }];
     this.cap.nativeApproval = true;
     this.cap.approval = 'android-approval';
   }
