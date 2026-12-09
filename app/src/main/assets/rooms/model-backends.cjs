@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const BACKENDS = Object.freeze([
   Object.freeze({ id: 'gemini', name: 'Google Gemini API', protocol: 'gemini', auth: 'api-key', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', status: 'experimental' }),
   Object.freeze({ id: 'groq', name: 'Groq', protocol: 'openai', auth: 'api-key', defaultEndpoint: 'https://api.groq.com/openai/v1', status: 'experimental' }),
@@ -103,6 +106,45 @@ function parseOllamaModels(payload, checkedAt) {
     id: row.name || row.model,
     name: row.name || row.model,
   }, checkedAt)).filter(Boolean).slice(0, 1000);
+}
+
+class FileProfileStore {
+  constructor(file) {
+    if (typeof file !== 'string' || !path.isAbsolute(file)) throw new TypeError('Profile store path must be absolute');
+    this.file = file;
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  }
+  _read() {
+    if (!fs.existsSync(this.file)) return [];
+    let rows;
+    try { rows = JSON.parse(fs.readFileSync(this.file, 'utf8')); }
+    catch { throw new ModelBackendError('profile-store-corrupt', 'The model profile store is unreadable.'); }
+    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.id !== 'string' || !ID.test(row.id) ||
+      !BACKEND_BY_ID.has(row.backendId) || typeof row.endpoint !== 'string' && row.endpoint !== null ||
+      row.secretRef != null && typeof row.secretRef !== 'string')) {
+      throw new ModelBackendError('profile-store-corrupt', 'The model profile store has an invalid structure.');
+    }
+    return rows;
+  }
+  _write(rows) {
+    const temporary = this.file + '.tmp-' + process.pid;
+    try {
+      fs.writeFileSync(temporary, JSON.stringify(rows), { encoding: 'utf8', mode: 0o600, flag: 'w' });
+      fs.renameSync(temporary, this.file);
+    } catch (error) {
+      try { fs.unlinkSync(temporary); } catch {}
+      throw new ModelBackendError('profile-store-write', 'The model profile store could not be saved.');
+    }
+  }
+  async get(id) { return this._read().find(row => row.id === id) || null; }
+  async list() { return this._read(); }
+  async put(profile) {
+    const rows = this._read();
+    const index = rows.findIndex(row => row.id === profile.id);
+    if (index < 0) rows.push(profile); else rows[index] = profile;
+    this._write(rows);
+  }
+  async delete(id) { this._write(this._read().filter(row => row.id !== id)); }
 }
 
 class ModelBackendManager {
@@ -302,6 +344,6 @@ class ModelBackendManager {
 }
 
 module.exports = {
-  BACKENDS, ModelBackendError, ModelBackendManager, validateEndpoint,
+  BACKENDS, ModelBackendError, ModelBackendManager, FileProfileStore, validateEndpoint,
   normalizeModel, parseOpenAIModels, parseGeminiModels, parseOllamaModels,
 };
