@@ -209,6 +209,8 @@ def claude_models(binary, env, timeout=45):
     return []
 
 def arguments(provider, binary, config):
+    if provider == 'opencode':
+        raise ValueError('OpenCode must use the ACP transport, not the generic CLI run path.')
     approval = config.get('approvalMode', 'ask')
     if approval not in ('ask', 'allow-all', 'auto-review') or (approval == 'auto-review' and provider != 'claude'):
         raise ValueError('이 공급자가 지원하지 않는 승인 방식입니다.')
