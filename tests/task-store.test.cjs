@@ -23,6 +23,7 @@ test('task lifecycle persists states and bounded event metadata without prompts 
     await store.transition('run-1', 'analyzing');
     await store.transition('run-1', 'running');
     await store.updateSession('run-1', 'native-session-2');
+    await store.appendEvent('run-1', 'session');
     await store.appendEvent('run-1', 'approval');
     await store.appendEvent('run-1', 'tool');
     await store.transition('run-1', 'completed');
@@ -104,7 +105,7 @@ test('task store is packaged, allowlisted and surfaced in the recovery settings 
   assert.ok(service.includes('new TaskStore'));
   assert.ok(service.includes("taskStore.transition(runId,'analyzing')"));
   assert.ok(service.includes("taskStore.transition(runId,'completed'"));
-  assert.ok(service.includes("taskStore.transition(runId,'cancelling')"));
+  assert.ok(service.includes("taskStore.transition(id,'cancelling')"));
   assert.ok(service.includes("case 'agents.tasks.list'"));
   assert.ok(html.includes('data-settings-tab="tasks"'));
   assert.ok(html.includes('tasks-ui.js'));
