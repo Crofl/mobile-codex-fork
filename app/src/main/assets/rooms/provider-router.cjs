@@ -2,6 +2,7 @@
 // Connects the registry to adapters. One provider failing never affects another:
 // each adapter is created separately, and only enabled providers are ever created.
 const registry = require('./provider-registry.cjs');
+const { AGENT_ADAPTER_METHODS, assertAgentAdapter } = require('./contracts.cjs');
 
 /**
  * Methods every adapter must provide. The CLI adapter (CliProvider in providers.cjs) implements
@@ -15,17 +16,15 @@ const registry = require('./provider-registry.cjs');
  *   setupStop()     stop an installer or login
  *   dispose()       release everything, used at shutdown
  */
-const ADAPTER_CONTRACT = Object.freeze(['check', 'run', 'validate', 'end', 'setupStart', 'setupInput', 'setupStop', 'dispose']);
+const ADAPTER_CONTRACT = AGENT_ADAPTER_METHODS;
 
 class ProviderError extends Error {
   constructor(code, message) { super(message); this.name = 'ProviderError'; this.code = code; }
 }
 
 function assertAdapter(adapter, id) {
-  if (!adapter || typeof adapter !== 'object') throw new ProviderError('adapter-invalid', id + ': adapter is missing');
-  const missing = ADAPTER_CONTRACT.filter(name => typeof adapter[name] !== 'function');
-  if (missing.length) throw new ProviderError('adapter-invalid', id + ': adapter lacks ' + missing.join(', '));
-  return adapter;
+  try { return assertAgentAdapter(adapter, id); }
+  catch (error) { throw new ProviderError('adapter-invalid', error.message); }
 }
 
 class ProviderRouter {
