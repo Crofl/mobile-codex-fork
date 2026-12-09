@@ -2360,6 +2360,7 @@
     $('files-toggle').setAttribute('aria-expanded', String(open));
   }
   function openAccountSettings() { selectSettingsTab('account'); show('settings-dialog'); sidebar(false); loadUsage(); agentUi?.refreshProviders(); }
+  function openModelSettings() { selectSettingsTab('models'); show('settings-dialog'); sidebar(false); modelsUi?.load(); }
   async function loadUsage() {
     if (usageLoading || resetCreditBusy) return;
     const status = $('usage-status'), target = $('usage-limits');
@@ -3006,7 +3007,7 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   const resetCreditPanel = $('reset-credits');
-  agentUi = window.MobileCodexAgents?.init({call, getState:()=>state, toast, show, close, closeAddMenu:()=>closeComposerAddMenu(false), closeFilePanel:()=>setFilePanelOpen(false), openAccounts:openAccountSettings, usageGauge, usageTime, getCharacters:()=>characterState, characterIcon, agentAvatar, openLinuxSettings:()=>{ensureLinuxUi();selectSettingsTab('tools');show('settings-dialog');refreshLinuxStatus();$('linux-environment-card')?.scrollIntoView({block:'start'});}});
+  agentUi = window.MobileCodexAgents?.init({call, getState:()=>state, toast, show, close, closeAddMenu:()=>closeComposerAddMenu(false), closeFilePanel:()=>setFilePanelOpen(false), openAccounts:openAccountSettings, openModels:openModelSettings, usageGauge, usageTime, getCharacters:()=>characterState, characterIcon, agentAvatar, openLinuxSettings:()=>{ensureLinuxUi();selectSettingsTab('tools');show('settings-dialog');refreshLinuxStatus();$('linux-environment-card')?.scrollIntoView({block:'start'});}});
   modelsUi = window.MobileCodexModels?.init({call, toast});
   $('usage-limits').after(resetCreditPanel);
   viewportChanged();
