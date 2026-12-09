@@ -1095,3 +1095,7 @@ dialog > .toast { position: sticky; top: 0; bottom: auto; left: auto; z-index: 2
 .agent-task-card .card-heading { align-items:center; gap:10px; }
 .agent-task-card .card-heading small { color:var(--text-3); text-align:right; }
 .agent-task-card p { overflow-wrap:anywhere; }
+
+
+.agent-task-recovery { display:grid; gap:5px; min-width:0; }
+.agent-task-recovery small { overflow-wrap:anywhere; }
