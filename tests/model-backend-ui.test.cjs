@@ -26,6 +26,8 @@ test('model backend UI is wired to the native RPC surface and has complete Engli
   for (const key of keys) assert.ok(json[key], 'Missing English translation: ' + key);
   assert.ok(!ui.includes('localStorage'));
   assert.ok(!ui.includes('sessionStorage'));
+  assert.ok(ui.includes("call('models.profile.enable'"));
+  assert.ok(ui.includes("profile.enabled === false ? '사용' : '비활성화'"));
 });
 
 test('model API key field is password-masked and not included in saved browser state', () => {
