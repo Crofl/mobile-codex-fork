@@ -19,7 +19,7 @@ class ModelBackendError extends Error {
 
 function isPrivateHost(host) {
   const value = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (value === 'localhost' || value.endsWith('.localhost') || value === '::1') return true;
+  if (value === 'localhost' || value.endsWith('.localhost') || value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80:')) return true;
   if (/^127\./.test(value) || /^10\./.test(value) || /^192\.168\./.test(value)) return true;
   const match = value.match(/^172\.(\d+)\./);
   return !!(match && Number(match[1]) >= 16 && Number(match[1]) <= 31);
@@ -118,9 +118,9 @@ class ModelBackendManager {
     this.catalogs = new Map();
   }
 
-  async _profile(id) {
+  async _profile(id, { includeDisabled = false } = {}) {
     const profile = this.profiles instanceof Map ? this.profiles.get(id) : await this.profiles.get(id);
-    if (!profile || profile.enabled === false) throw new ModelBackendError('profile-unavailable', 'The selected model profile is unavailable.');
+    if (!profile || (!includeDisabled && profile.enabled === false)) throw new ModelBackendError('profile-unavailable', 'The selected model profile is unavailable.');
     return profile;
   }
 
@@ -143,7 +143,7 @@ class ModelBackendManager {
       await this._putProfile(profile);
       return publicProfile(profile);
     } catch (error) {
-      if (secretRef) await this.secrets.delete(secretRef).catch(() => {});
+      if (secretRef) { try { await this.secrets.delete(secretRef); } catch {} }
       throw error;
     }
   }
@@ -160,7 +160,7 @@ class ModelBackendManager {
     return rows.map(publicProfile);
   }
   async removeProfile(id) {
-    const profile = await this._profile(id);
+    const profile = await this._profile(id, { includeDisabled: true });
     if (profile.secretRef) await this.secrets.delete(profile.secretRef);
     if (this.profiles instanceof Map) this.profiles.delete(id); else await this.profiles.delete(id);
     this.catalogs.delete(id);
@@ -168,22 +168,20 @@ class ModelBackendManager {
   }
 
   async _request(url, options = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+    const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+    const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
     try {
       const response = await this.fetch(url, { ...options, signal });
       if (!response || typeof response.ok !== 'boolean') throw new ModelBackendError('network-invalid', 'The model backend returned an invalid response.');
       if (!response.ok) throw new ModelBackendError('http-' + response.status, 'Model backend request failed (HTTP ' + response.status + ').');
-      return response;
+      return { response, signal, timeoutSignal };
     } catch (error) {
       if (error instanceof ModelBackendError) throw error;
       if (options.signal?.aborted) throw new ModelBackendError('cancelled', 'The model request was cancelled.');
-      if (controller.signal.aborted) throw new ModelBackendError('timeout', 'The model backend request timed out.');
+      if (timeoutSignal.aborted) throw new ModelBackendError('timeout', 'The model backend request timed out.');
       throw new ModelBackendError('network', 'The model backend could not be reached.');
-    } finally { clearTimeout(timer); }
+    }
   }
-
   async _headers(profile) {
     const headers = { Accept: 'application/json' };
     if (profile.secretRef) {
@@ -206,7 +204,7 @@ class ModelBackendManager {
     if (descriptor.protocol === 'gemini') url = profile.endpoint + '/models';
     else if (descriptor.protocol === 'ollama') url = profile.endpoint + '/api/tags';
     else url = profile.endpoint.replace(/\/+$/, '') + '/models';
-    const response = await this._request(url, { method: 'GET', headers, signal });
+    const { response } = await this._request(url, { method: 'GET', headers, signal });
     let payload;
     try { payload = await response.json(); } catch { throw new ModelBackendError('response-invalid', 'The model backend returned invalid JSON.'); }
     const checkedAt = this.clock();
@@ -247,7 +245,7 @@ class ModelBackendManager {
       body = JSON.stringify({ model: modelId, messages: normalized, stream: true });
       format = 'sse-openai';
     }
-    const response = await this._request(url, { method: 'POST', headers, body, signal });
+    const { response, signal: requestSignal, timeoutSignal } = await this._request(url, { method: 'POST', headers, body, signal });
     if (!response.body || typeof response.body.getReader !== 'function')
       throw new ModelBackendError('stream-unsupported', 'The model backend did not return a readable stream.');
     const reader = response.body.getReader();
@@ -279,7 +277,7 @@ class ModelBackendManager {
     };
     try {
       while (true) {
-        if (signal?.aborted) throw new ModelBackendError('cancelled', 'The model request was cancelled.');
+        if (requestSignal.aborted) throw new ModelBackendError(signal?.aborted ? 'cancelled' : 'timeout', signal?.aborted ? 'The model request was cancelled.' : 'The model backend request timed out.');
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -295,7 +293,10 @@ class ModelBackendManager {
       return { backendId: profile.backendId, profileId, model: modelId, text };
     } catch (error) {
       await reader.cancel().catch(() => {});
-      throw error;
+      if (error instanceof ModelBackendError) throw error;
+      if (signal?.aborted) throw new ModelBackendError('cancelled', 'The model request was cancelled.');
+      if (timeoutSignal.aborted) throw new ModelBackendError('timeout', 'The model backend request timed out.');
+      throw new ModelBackendError('stream-failed', 'The model response stream ended unexpectedly.');
     } finally { reader.releaseLock(); }
   }
 }
