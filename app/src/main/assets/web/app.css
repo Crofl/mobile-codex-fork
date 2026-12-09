@@ -1089,3 +1089,9 @@ dialog > .toast { position: sticky; top: 0; bottom: auto; left: auto; z-index: 2
 .model-catalog-row { display:flex; min-width:0; padding:9px 10px; border:1px solid var(--divider); border-radius:10px; background:var(--surface-2); }
 .model-catalog-row > div { display:grid; gap:3px; min-width:0; }
 .model-catalog-row strong,.model-catalog-row small { overflow-wrap:anywhere; }
+
+
+.agent-task-card { display:grid; gap:8px; margin-top:10px; }
+.agent-task-card .card-heading { align-items:center; gap:10px; }
+.agent-task-card .card-heading small { color:var(--text-3); text-align:right; }
+.agent-task-card p { overflow-wrap:anywhere; }
