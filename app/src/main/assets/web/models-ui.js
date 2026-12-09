@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   window.MobileCodexModels = {
-    init({ call, toast }) {
+    init({ call, toast, refreshAgents }) {
       const $ = id => document.getElementById(id);
       const t = window.MobileCodexLocale?.t || (value => value);
       let backends = [], profiles = [], loading = false;
@@ -83,6 +83,7 @@
             await call('models.profile.delete', { id: profile.id });
             profiles = profiles.filter(item => item.id !== profile.id);
             renderProfiles();
+            await refreshAgents?.();
           }, 'secondary-button subtle-danger'));
           card.append(heading, node('small', profile.endpoint || t('공식 계정에서 관리'), 'muted'));
           if (profile.secretConfigured) card.append(node('small', t('API 키 저장됨(암호화)'), 'muted'));
@@ -136,6 +137,7 @@
           });
           $('model-profile-key').value = '';
           $('model-profile-label').value = '';
+          await refreshAgents?.();
           $('model-backends-status').textContent = t('모델 프로필을 저장했습니다.');
           await load();
         } catch (error) { $('model-backends-status').textContent = error.message; }
