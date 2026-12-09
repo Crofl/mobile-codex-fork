@@ -191,6 +191,7 @@ public class AccountProfilesTest {
         writeAuth("legacy@example.test", "legacy-subject", "legacy-account", "legacy-secret");
         byte[] legacy = Files.readAllBytes(auth.toPath());
         Files.write(new File(directory, "auth.json").toPath(), legacy);
+        Files.delete(auth.toPath());
         Files.writeString(new File(directory, "profile.json").toPath(), new JSONObject()
             .put("email", "legacy@example.test").put("planType", "pro")
             .put("accountId", "legacy-account").put("subject", "legacy-subject").toString());
