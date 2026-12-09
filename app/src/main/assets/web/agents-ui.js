@@ -305,7 +305,7 @@
       ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…')
         : optInRequired ? '실험 기능 · 비활성화됨' : PROVIDER_STATE[info.state] || '확인 전');
       ui.detail.textContent = info.reason || info.version || (optInRequired
-        ? t('Fitur eksperimental. Aktifkan untuk memasang CLI dan menghubungkan akun resmi provider ini.')
+        ? t('실험 기능입니다. 활성화하면 이 공급자의 CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.')
         : t('설치 및 로그인 상태를 확인해 주세요.'));
       ui.enable.hidden = !['opencode','copilot'].includes(id) || info.status !== 'experimental';
       ui.enable.textContent = t(info.enabled === true ? '실험 기능 비활성화' : '실험 기능 활성화');
