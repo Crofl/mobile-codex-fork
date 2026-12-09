@@ -25,7 +25,7 @@ class ModelApiProvider {
 
   async check({ force = false } = {}) {
     try {
-      const profiles = await this.manager.listProfiles();
+      const profiles = (await this.manager.listProfiles()).filter(profile => profile.enabled !== false);
       if (!profiles.length) {
         this.cap = normalizeAgentCapabilities({ ...this.cap, state: 'login_required', auth: 'signed_out', models: [],
           reason: 'Add a model backend profile in Settings → Models.' });
