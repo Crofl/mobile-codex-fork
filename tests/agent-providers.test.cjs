@@ -377,5 +377,7 @@ test('OpenCode and Copilot account controls have English translations in both pa
   '{provider} 로그인'
  ];
  for(const key of keys) assert.ok(catalog[key],'Missing English translation: '+key);
- for(const key of keys) assert.ok(ui.includes(key),'Account UI no longer references translation key: '+key);
+ for(const key of keys.filter(key=>!key.startsWith('브라우저에서 로그인'))) assert.ok(ui.includes(key),'Account UI no longer references translation key: '+key);
+ assert.ok(ui.includes('브라우저에서 로그인하고 필요한 코드를 입력해 주세요.'));
+ assert.ok(ui.includes('로그인 마침'));
 });
