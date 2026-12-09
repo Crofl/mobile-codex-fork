@@ -47,7 +47,18 @@ android {
             if (suppliedSigningStore) signingConfig signingConfigs.provided
         }
     }
-    testOptions { unitTests { returnDefaultValues = true; includeAndroidResources = true } }
+    testOptions {
+        unitTests {
+            returnDefaultValues = true
+            includeAndroidResources = true
+            all {
+                // Robolectric fetches Android framework jars at test runtime. Use Google's
+                // Maven Central mirror to avoid intermittent Maven Central HTTP 429 responses.
+                systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+                systemProperty 'robolectric.dependency.repo.id', 'google-maven-central-mirror'
+            }
+        }
+    }
     lint { abortOnError true }
 }
 
