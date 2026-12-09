@@ -75,3 +75,22 @@ test('real service shutdown closes an installed-provider setup subprocess',{time
  const exit=once(s.child,'exit');await s.call('agents.shutdown');await exit;
  assert.throws(()=>process.kill(pid,0));assert.equal(s.child.exitCode,0);
 });
+
+test('OpenCode stays absent until explicit opt-in, then joins and can be disabled', {timeout:20000}, async t => {
+ const s=start(t);
+ const initial=await s.call('agents.providers');
+ assert.equal(initial.registry.find(p=>p.id==='opencode').enabled,false);
+ assert.ok(!initial.providers.some(p=>p.id==='opencode'));
+ await assert.rejects(s.call('agents.provider.enable',{provider:'unknown',enabled:true}),/허용되지 않는 공급자/);
+ const enabled=await s.call('agents.provider.enable',{provider:'opencode',enabled:true});
+ assert.equal(enabled.provider.id,'opencode');
+ assert.equal(enabled.provider.enabled,true);
+ const active=await s.call('agents.providers');
+ assert.equal(active.registry.find(p=>p.id==='opencode').enabled,true);
+ assert.ok(active.providers.some(p=>p.id==='opencode'));
+ const disabled=await s.call('agents.provider.enable',{provider:'opencode',enabled:false});
+ assert.equal(disabled.provider.enabled,false);
+ const after=await s.call('agents.providers');
+ assert.equal(after.registry.find(p=>p.id==='opencode').enabled,false);
+ assert.ok(!after.providers.some(p=>p.id==='opencode'));
+});
