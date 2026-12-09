@@ -4,7 +4,7 @@ Status: implementation plan, not a claim that every provider is already availabl
 
 ## Goals
 
-- Codex account profiles: support up to 100 saved accounts. The previous hard limit of 7 has been removed.
+- Codex account profiles: support up to 7 saved accounts, matching the agreed fork design and keeping profile management bounded.
 - Add provider choices beyond Claude Code, Codex and Antigravity.
 - Make multi-account a provider capability, not a special-case Codex feature.
 - Keep credentials inside private Linux homes or Android-private storage. Never send tokens to the web UI, project workspace, logs, diagnostics, or Git.
@@ -14,7 +14,7 @@ Status: implementation plan, not a claim that every provider is already availabl
 
 | Priority | Provider path | Why it expands choice | Multi-account approach | Current state |
 |---|---|---|---|---|
-| P0 | Codex / ChatGPT | Existing integration | Existing isolated profile snapshots; capacity raised to 100 | Capacity change committed; tests running |
+| P0 | Codex / ChatGPT | Existing integration | Existing isolated profile snapshots; capacity limited to 7 | Seven-profile cap implemented; tests cover rejection of the 8th distinct account |
 | P1 | OpenCode V2 via ACP | One adapter can expose many model vendors and local/OpenAI-compatible endpoints | V2 supports multiple saved accounts per provider with explicit list/switch/rename/logout; one selected account is active at a time | Candidate; pin and test V2 CLI on ARM64 before enabling. Do not silently fall back to V1, whose account behavior differs |
 | P1 | Antigravity CLI | Existing Gemini agent path | Separate per-account Gemini homes and explicit user-selected sign-in; no account pool or automatic rotation | Existing single-account adapter; multi-account not implemented |
 | P1 | GitHub Copilot CLI | Official CLI with limited Free allowance | Separate provider home per saved sign-in; enforce Free quota and never enable paid overage | Adapter and mobile permission bridge not implemented |
@@ -44,7 +44,7 @@ OpenBot's architecture documents separate Gemini homes per account and explicitl
 
 ## Acceptance tests
 
-- Save 100 Codex profiles; reject the 101st without corrupting existing profiles.
+- Save 7 Codex profiles; reject the 8th without corrupting existing profiles.
 - Two accounts for the same provider can log in without overwriting one another.
 - Model discovery and each run use the selected account home only.
 - Switching is blocked while the old account has an active process.
