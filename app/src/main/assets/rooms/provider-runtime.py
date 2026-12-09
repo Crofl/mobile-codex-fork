@@ -357,11 +357,15 @@ def download_installer(url, installer, env):
 def copilot_acp_arguments(binary):
     if not isinstance(binary, str) or not binary.startswith('/') or '\0' in binary:
         raise ValueError('Copilot executable must be an absolute path')
-    # Only the app-owned mobile MCP server is allowed to reach workspace tools.
-    # Native file, shell, URL and memory tools remain denied by default.
-    return [binary, '--acp', '--stdio', '--no-auto-update', '--disable-builtin-mcps',
-            '--deny-tool=read', '--deny-tool=write', '--deny-tool=shell',
-            '--deny-tool=url', '--deny-tool=memory', '--allow-tool=mobile']
+    # GitHub's ACP server supports --available-tools as its documented
+    # allowlist. Keep only the Android-hosted MCP tools; never enable native
+    # shell/file/browser tools that could bypass the Android permission gate.
+    mobile_tools = ','.join((
+        'mobile_list', 'mobile_search', 'mobile_read', 'mobile_write', 'mobile_create',
+        'mobile_mkdir', 'mobile_rename', 'mobile_move', 'mobile_delete',
+        'mobile_phone_status', 'mobile_phone_apps', 'mobile_phone_screen', 'mobile_phone_action',
+    ))
+    return [binary, '--acp', '--stdio', '--available-tools=' + mobile_tools]
 
 def copilot_probe(binary, env):
     if not binary or not Path(binary).is_file():
