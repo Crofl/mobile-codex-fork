@@ -106,7 +106,7 @@
     }
     window.setInterval(updateClocks,1000);
     function invocationAccount(row,state){
-      const agent=row.agent==='codex'?'Codex':row.agent==='claude'?'Claude':row.agent==='gemini'?'Gemini':row.agent;
+      const agent=row.agent==='codex'?'Codex':row.agent==='claude'?'Claude':row.agent==='gemini'?'Gemini':row.agent==='opencode'?'OpenCode':row.agent;
       const account=(state.accounts||[]).find(a=>a.key&&a.key===row.accountKey);
       return agent+(account?' · '+(account.label||account.email||''):row.agent==='codex'&&row.accountKey?' · '+row.accountKey.slice(0,10):'');
     }
@@ -129,7 +129,7 @@
       for(const row of rows){const label=invocationAccount(row,state),key=row.agent+'|'+(row.accountKey||'');const current=counts.get(key)||{label,n:0,user:0,peer:0};current.n++;if(row.callers?.includes('user'))current.user++;else if(row.callers?.length)current.peer++;counts.set(key,current);}
       for(const v of counts.values())body.append(el('p',v.label+' · '+t('{count}회 호출',{count:v.n})+' · '+t('사용자 {user} / 동료 {peer}',{user:v.user,peer:v.peer}),'agent-invocation-summary'));
       const list=el('div',null,'agent-invocation-rows'),statusLabels={running:'실행 중',completed:'완료',failed:'실패',interrupted:'중단',unknown:'종료 상태 확인 불가'};
-      const callers={user:t('사용자'),codex:'Codex',claude:'Claude',gemini:'Gemini'};
+      const callers={user:t('사용자'),codex:'Codex',claude:'Claude',gemini:'Gemini',opencode:'OpenCode'};
       for(const row of rows){
         const item=el('div',null,'agent-invocation-row');
         const source=(row.callers||[]).map(id=>callers[id]).filter(Boolean).join(', ');
@@ -443,7 +443,7 @@
       entry.onkeydown = e => {
         if (e.isComposing || e.defaultPrevented) return;
         const choice = e.key === 'ArrowUp' ? up : e.key === 'ArrowDown' ? down : null;
-        if (choice && id === 'agy' && activeAction === 'login' && !entry.value &&
+        if (choice && ['agy','opencode'].includes(id) && activeAction === 'login' && !entry.value &&
             !e.altKey && !e.ctrlKey && !e.metaKey) {
           const button = e.shiftKey ? (choice === up ? pageUp : pageDown) : choice;
           if (!button.hidden) { e.preventDefault(); button.click(); }
