@@ -312,6 +312,73 @@ final class AccountProfiles {
         return publicProfile(key, metadata, false);
     }
 
+    void markNeedsLogin(String key) throws IOException {
+        key = requireKey(key);
+        File directory = profileDirectory(key), metadataFile = new File(directory, "profile.json");
+        if (!directory.isDirectory()) return;
+        JSONObject metadata = readMetadata(directory);
+        try { metadata.put("needsLogin", true); }
+        catch (Exception error) { throw new IOException(t("계정 상태를 저장하지 못했습니다."), error); }
+        writeAtomic(metadataFile, metadata.toString());
+    }
+
+    void removeActiveProfile() throws IOException {
+        String key = activeKey();
+        Files.deleteIfExists(activeFile.toPath());
+        if (!key.isEmpty()) {
+            File directory = profileDirectory(key);
+            String secretRef = readMetadata(directory).optString("secretRef");
+            removeTree(directory);
+            if (!secretRef.isBlank()) secrets.delete(secretRef);
+        }
+    }
+
+    private boolean hasSavedAuthSnapshot(String key) {
+        if (!validKey(key)) return false;
+        File directory = new File(profilesRoot, key);
+        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return false;
+        String secretRef = readMetadata(directory).optString("secretRef");
+        try { return !secretRef.isBlank() && secrets.contains(secretRef); }
+        catch (IOException ignored) { return false; }
+    }
+
+    private boolean restoreActiveIfMissing(String key) throws IOException {
+        if (key.isEmpty() || !Files.notExists(liveAuth.toPath(), LinkOption.NOFOLLOW_LINKS) || !hasSavedAuthSnapshot(key)) return false;
+        restoreProfileAuth(key);
+        return true;
+    }
+
+    private void restoreProfileAuth(String key) throws IOException {
+        JSONObject metadata = readMetadata(profileDirectory(requireKey(key)));
+        String secretRef = metadata.optString("secretRef");
+        if (secretRef.isBlank()) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
+        String auth = secrets.get(secretRef);
+        if (auth == null) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
+        writeAtomic(liveAuth, auth);
+    }
+
+    private void restoreSecretToLive(String reference) throws IOException {
+        String auth = secrets.get(reference);
+        if (auth == null) throw new IOException(t("계정 전환 복구 정보를 찾지 못했습니다."));
+        writeAtomic(liveAuth, auth);
+    }
+
+    private void recoverInterruptedSwitch() throws IOException {
+        File marker = child(root, SWITCH_MARKER);
+        if (!marker.isFile()) return;
+        JSONObject state = readJson(marker);
+        String backupRef = state.optString("backupRef");
+        if ("committing".equals(state.optString("phase")) && state.optString("targetKey").equals(activeKey())) {
+            if (!backupRef.isBlank()) secrets.delete(backupRef);
+            Files.deleteIfExists(marker.toPath());
+            return;
+        }
+        if (!backupRef.isBlank()) restoreSecretToLive(backupRef);
+        else Files.deleteIfExists(liveAuth.toPath());
+        if (!backupRef.isBlank()) secrets.delete(backupRef);
+        Files.deleteIfExists(marker.toPath());
+    }
+
     private void recoverInterruptedAddLogin() throws IOException {
         File marker = child(root, ADD_LOGIN_MARKER);
         if (!marker.isFile()) return;
