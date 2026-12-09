@@ -3337,7 +3337,8 @@ public final class Engine {
                 switch (method) {
                     case "host.launch" -> {
                         String provider=p.getString("provider"),action=p.getString("action");
-                        if(!Set.of("claude","agy","opencode").contains(provider)||!Set.of("probe","install","login","run","acp").contains(action))throw new IOException("Invalid provider operation");
+                        Set<String> actions="opencode".equals(provider)?Set.of("probe","install","login","acp"):Set.of("probe","install","login","run");
+                        if(!Set.of("claude","agy","opencode").contains(provider)||!actions.contains(action))throw new IOException("Invalid provider operation");
                         File directory=new File(p.getString("directory")).getCanonicalFile();
                         File allowed=new File(context.getFilesDir(),"rooms/work").getCanonicalFile();
                         if(!directory.toPath().startsWith(allowed.toPath()))throw new IOException("Invalid provider directory");
