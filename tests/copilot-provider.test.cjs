@@ -70,7 +70,7 @@ test('Copilot ACP allowlist exactly covers Android MCP tools and excludes native
   const runtime = fs.readFileSync(path.join(root, 'assets/rooms/provider-runtime.py'), 'utf8');
   const tools = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/core/ToolCatalog.java'), 'utf8');
   const phone = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/core/PhoneToolCatalog.java'), 'utf8');
-  const names = [...new Set([...tools, ...phone].join('\n').match(/tool\("(mobile_[a-z0-9_]+)"/g) || [])]
+  const names = [...new Set((tools + '\n' + phone).match(/tool\("(mobile_[a-z0-9_]+)"/g) || [])]
     .map(value => value.match(/"(mobile_[a-z0-9_]+)"/)[1]);
   assert.ok(names.length >= 13);
   for (const name of names) assert.ok(runtime.includes("'mobile-" + name + "'"), 'Missing ACP allowlist tool: ' + name);
