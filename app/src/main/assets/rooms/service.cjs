@@ -71,11 +71,12 @@ async function action(method,p={}) {
   };
   switch(method) {
     case 'agents.provider.enable': {
-      if (p.provider !== 'opencode') throw new Error('명시적 실험 활성화가 허용되지 않는 공급자입니다.');
+      const id = String(p.provider || '');
+      if (!['opencode','copilot'].includes(id)) throw new Error('명시적 실험 활성화가 허용되지 않는 공급자입니다.');
       if (typeof p.enabled !== 'boolean') throw new Error('활성화 값이 올바르지 않습니다.');
-      if (!p.enabled && [...runProviders.values()].includes('opencode'))
-        throw new Error('OpenCode 작업이 실행 중입니다. 작업을 중지한 뒤 비활성화해 주세요.');
-      const provider = await router.setEnabled('opencode', p.enabled);
+      if (!p.enabled && [...runProviders.values()].includes(id))
+        throw new Error(id === 'copilot' ? 'GitHub Copilot 작업이 실행 중입니다. 작업을 중지한 뒤 비활성화해 주세요.' : 'OpenCode 작업이 실행 중입니다. 작업을 중지한 뒤 비활성화해 주세요.');
+      const provider = await router.setEnabled(id, p.enabled);
       emit('agents.providers', {providers:[provider]});
       return {provider};
     }
