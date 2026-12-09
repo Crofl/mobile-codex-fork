@@ -12,7 +12,6 @@ import java.util.*;
 
 /** App-private ChatGPT credential profiles. Secret values are never returned to the UI. */
 final class AccountProfiles {
-    private static final int MAX_PROFILES = 7;
     private static final String AUTH = "auth.json";
     private static final String ADD_LOGIN_MARKER = ".add-login.json";
     private static final String SWITCH_MARKER = ".switch.json";
@@ -102,8 +101,6 @@ final class AccountProfiles {
         Identity identity = identity(auth, effectiveAccount);
         if (!identity.hasAuth) throw new IOException(t("현재 로그인 정보를 찾지 못했습니다."));
         String matching = matchingKey(identity);
-        if (matching.isEmpty() && list().length() >= MAX_PROFILES)
-            throw new IOException(t("Maksimal 7 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru."));
         String key = matching.isEmpty() ? uniqueKey(identity) : matching;
         File directory = profileDirectory(key);
         ensureDirectory(directory);
