@@ -343,6 +343,22 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         self.assertEqual(result['state'], 'unverified')
         self.assertEqual(result['auth'], 'unknown')
 
+    def test_opencode_probe_treats_known_empty_auth_collections_as_signed_out(self):
+        for auth_output in ('{"providers":[]}', '{"auth":{}}', '[]'):
+            with self.subTest(auth_output=auth_output):
+                outputs = [(0, '2.0.0', ''), (0, auth_output, ''), (0, 'openai/gpt-5\n', '')]
+                with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+                    result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+                self.assertEqual(result['state'], 'login_required')
+                self.assertEqual(result['auth'], 'signed_out')
+
+    def test_opencode_probe_treats_unknown_nonempty_auth_object_as_unverified(self):
+        outputs = [(0, '2.0.0', ''), (0, '{"unexpected":"value"}', ''), (0, 'openai/gpt-5\n', '')]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'unverified')
+        self.assertEqual(result['auth'], 'unknown')
+
 
 
 
