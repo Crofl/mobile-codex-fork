@@ -127,7 +127,8 @@ final class AccountProfiles {
         String key = matching.isEmpty() ? uniqueKey(identity) : matching;
         File directory = profileDirectory(key);
         ensureDirectory(directory);
-        String secretRef = secrets.put("codex-profile:" + key,
+        String previousSecretRef = readMetadata(directory).optString("secretRef");
+        String secretRef = secrets.put("codex-profile:" + key + ":" + UUID.randomUUID(),
             new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
         JSONObject metadata = obj("email", identity.email,
             "planType", identity.planType,
@@ -138,6 +139,7 @@ final class AccountProfiles {
             "updatedAt", System.currentTimeMillis());
         try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
         catch (IOException error) { secrets.delete(secretRef); throw error; }
+        if (!previousSecretRef.isBlank() && !previousSecretRef.equals(secretRef)) secrets.delete(previousSecretRef);
         if (activate) writeAtomic(activeFile, key + "\n");
         return publicProfile(key, metadata, activate && key.equals(activeKey()));
     }
