@@ -352,6 +352,10 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
                 self.assertEqual(result['state'], 'login_required')
                 self.assertEqual(result['auth'], 'signed_out')
 
+    def test_opencode_cannot_use_generic_cli_run_arguments(self):
+        with self.assertRaisesRegex(ValueError, 'must use the ACP transport'):
+            runtime.arguments('opencode', '/usr/bin/opencode', {'model': 'openai/gpt-5'})
+
     def test_opencode_probe_treats_unknown_nonempty_auth_object_as_unverified(self):
         outputs = [(0, '2.0.0', ''), (0, '{"unexpected":"value"}', ''), (0, 'openai/gpt-5\n', '')]
         with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
