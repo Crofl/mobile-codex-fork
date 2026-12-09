@@ -6,6 +6,7 @@ const {CliProvider,lines,turnImages}=require('./providers.cjs');
 const {OpenCodeProvider}=require('./opencode-provider.cjs');
 const {CopilotProvider}=require('./copilot-provider.cjs');
 const {ModelApiProvider}=require('./model-api-provider.cjs');
+const {TaskStore}=require('./task-store.cjs');
 const {ProviderRouter}=require('./provider-router.cjs');
 const {redact}=require('./redact.cjs');
 const path=require('node:path');
@@ -20,6 +21,7 @@ const host=(method,params)=>new Promise((resolve,reject)=>{
   write({id,method:'host.'+method,params});
 });
 const root=process.argv[2];
+const taskStore=new TaskStore(path.join(root,'agent-tasks','tasks.json'));
 const modelBackends=new ModelBackendManager({
   secretStore:{
     put:async(name,value)=>(await host('secret',{operation:'put',name,value})).ref,
@@ -43,38 +45,80 @@ function resolveRunner(id){
   catch(error){if(error.code==='provider-unknown')throw new Error('지원하지 않는 에이전트입니다.');throw error;}
 }
 
-function start(p) {
+async function start(p) {
   const provider=resolveRunner(p.provider);
   const runId=String(p.runId||'');if(!/^[A-Za-z0-9-]{1,64}$/.test(runId)||runs.has(runId))throw new Error('에이전트 실행 ID가 올바르지 않습니다.');
   if(!/^[A-Za-z0-9_-]{1,80}$/.test(String(p.sessionId||'')))throw new Error('대화 ID가 올바르지 않습니다.');
   const prompt=String(p.prompt||'');if(!prompt||prompt.length>200000)throw new Error('에이전트에게 보낼 문맥이 비어 있거나 너무 깁니다.');
   const images=turnImages(p.images);
-  // The CLI provider calls this pair a room and a member; here the room is one chat.
   const room={id:p.sessionId,runId,mode:p.mode||'chat',projectKey:p.projectKey||''};
   const member={id:p.memberId,model:String(p.model||''),effort:String(p.effort||''),approvalMode:p.approvalMode||'ask',session:{id:String(p.nativeSession||'')}};
   const controller=new AbortController(),signal=controller.signal;let text='';
   const send=(kind,data={})=>emit('agents.event',{runId,kind,...data});
+  await taskStore.create({runId,sessionId:room.id,provider:p.provider,memberId:member.id,projectKey:room.projectKey,mode:room.mode,nativeSession:member.session.id,resumeSupported:provider.cap?.resume===true});
+  send('state',{state:'queued'});
   runs.set(runId,controller);runProviders.set(runId,p.provider);
   (async()=>{
+    await taskStore.transition(runId,'analyzing');
+    send('state',{state:'analyzing'});
     await provider.validate(member);
     if(signal.aborted)throw new Error('발언이 중지되었습니다.');
+    await taskStore.transition(runId,'running');
+    send('state',{state:'running'});
     const result=await provider.run({room,member,prompt,images,signal,
-      approve:async(title,detail)=>{if(signal.aborted)return false;const r=await host('approve',{runId,sessionId:room.id,memberId:member.id,title,detail});return r.allow===true;},
-      event:e=>{if(signal.aborted)return;
-        if(e.kind==='session')send('session',{id:e.id});
+      approve:async(title,detail)=>{
+        if(signal.aborted)return false;
+        await taskStore.transition(runId,'awaiting_approval');
+        send('state',{state:'awaiting_approval'});
+        await taskStore.appendEvent(runId,'approval');
+        const decision=await host('approve',{runId,sessionId:room.id,memberId:member.id,title,detail});
+        if(decision.allow===true){
+          await taskStore.transition(runId,'running');
+          send('state',{state:'running'});
+          return true;
+        }
+        await taskStore.transition(runId,'cancelled');
+        send('state',{state:'cancelled'});
+        return false;
+      },
+      event:async e=>{
+        if(signal.aborted)return;
+        if(e.kind==='session'){
+          await taskStore.transition(runId,taskStore.get(runId)?.state||'running',{nativeSession:String(e.id||'')}).catch(()=>{});
+          await taskStore.appendEvent(runId,'session');
+          send('session',{id:e.id});
+        }
         if(e.kind==='delta'){const delta=String(e.text||'');if(text.length+delta.length>1000000){controller.abort();return;}text+=delta;send('delta',{text:delta});}
-        if(e.kind==='status')send('status',{status:e.status||'working'});}});
+        if(e.kind==='tool'){await taskStore.appendEvent(runId,'tool');send('tool',{name:e.name||'tool'});}
+        if(e.kind==='status'){await taskStore.appendEvent(runId,'status');send('status',{status:e.status||'working'});}
+      }});
     if(signal.aborted)throw new Error('발언이 중지되었습니다.');
     const final=String(result.text||text);
     if(final.length>1000000)throw new Error('응답이 1,000,000자 제한을 초과했습니다.');
     if(!result.sessionId)throw new Error('공급자가 세션 ID를 반환하지 않았습니다.');
+    await taskStore.transition(runId,'completed',{nativeSession:String(result.sessionId)});
+    send('state',{state:'completed'});
     send('final',{text:final,sessionId:result.sessionId});
-  })().catch(error=>send('error',{message:redact(String(error?.message||error)).slice(0,1000),interrupted:signal.aborted,terminationConfirmed:error?.terminationConfirmed===true}))
-    .finally(()=>{runs.delete(runId);runProviders.delete(runId);});
+  })().catch(async error=>{
+    const current=taskStore.get(runId);
+    if(current && !['completed','failed','cancelled'].includes(current.state)){
+      const next=signal.aborted?'cancelled':'failed';
+      try{await taskStore.transition(runId,next,{error:String(error?.message||error)});send('state',{state:next});}catch{}
+    }
+    send('error',{message:redact(String(error?.message||error)).slice(0,1000),interrupted:signal.aborted,terminationConfirmed:error?.terminationConfirmed===true});
+  }).finally(()=>{runs.delete(runId);runProviders.delete(runId);});
   return {ok:true};
 }
-function stop(runId){const controller=runs.get(String(runId||''));controller?.abort();return {ok:true};}
-
+async function stop(runId){
+  const id=String(runId||''),controller=runs.get(id);
+  if(controller){
+    const current=taskStore.get(id);
+    if(current && !['completed','failed','cancelled','cancelling'].includes(current.state))
+      await taskStore.transition(id,'cancelling');
+    controller.abort();
+  }
+  return {ok:true};
+}
 async function action(method,p={}) {
   if(shuttingDown)throw new Error('에이전트 연결을 종료하고 있습니다.');
   const provider=()=>{
@@ -120,6 +164,8 @@ async function action(method,p={}) {
       return result;
     }
     case 'models.catalog':return {models:await modelBackends.listModels(String(p.profileId||''),{force:p.force===true})};
+    case 'agents.tasks.list':return {tasks:taskStore.list({limit:p.limit})};
+    case 'agents.tasks.get':return {task:taskStore.get(String(p.runId||''))};
     case 'agents.providers':return {providers:router.active().map(a=>a.cap),registry:router.describe()};
     case 'agents.providers.check': {
       // One at a time: PRoot CLIs started together slow each other past their time limits.
