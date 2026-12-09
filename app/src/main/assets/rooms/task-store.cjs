@@ -40,7 +40,7 @@ class TaskStore {
       this.records = [];
       this.recoveryWarning = String(error?.message || error).slice(0, 300);
       if (fs.existsSync(this.file)) {
-        const archive = this.file + '.corrupt-' + this.clock();
+        const archive = this.file + '.corrupt-' + this.clock() + '-' + crypto.randomUUID();
         try { fs.renameSync(this.file, archive); }
         catch { throw new TaskStoreError('task-store-archive', 'The damaged task history could not be preserved.'); }
       }
