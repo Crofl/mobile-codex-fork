@@ -105,8 +105,8 @@ async function action(method,p={}) {
     case 'models.profile.delete': {
       const profiles = await modelBackends.listProfiles();
       const id = String(p.id || '');
-      if (profiles.length === 1 && [...runProviders.values()].includes('model-api'))
-        throw new Error('A Model API task is running. Stop it before deleting the last profile.');
+      if ([...runProviders.values()].includes('model-api'))
+        throw new Error('A Model API task is running. Stop it before deleting a model profile.');
       const result = await modelBackends.removeProfile(id);
       const remaining = await modelBackends.listProfiles();
       if (!remaining.length && router.resolve('model-api')) {
