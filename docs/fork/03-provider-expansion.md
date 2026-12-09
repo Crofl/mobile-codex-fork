@@ -44,7 +44,7 @@ OpenBot's architecture documents separate Gemini homes per account and explicitl
 
 ## Acceptance tests
 
-- Save more than seven distinct Codex profiles without an application-defined count limit.
+- Save at least 129 distinct Codex profiles in regression testing, with no application-defined count limit.
 - Two accounts for the same provider can log in without overwriting one another.
 - Model discovery and each run use the selected account home only.
 - Switching is blocked while the old account has an active process.
