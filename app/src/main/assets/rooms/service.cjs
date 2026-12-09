@@ -146,6 +146,23 @@ async function action(method,p={}) {
       emit('agents.providers', {providers:[adapter.cap]});
       return {profile, provider};
     }
+    case 'models.profile.enable': {
+      if ([...runProviders.values()].includes('model-api'))
+        throw new Error('A Model API task is running. Stop it before changing model profile availability.');
+      const profile = await modelBackends.setProfileEnabled(String(p.id || ''), p.enabled === true);
+      const enabled = (await modelBackends.listProfiles()).some(item => item.enabled !== false);
+      if (!enabled) {
+        await router.setEnabled('model-api', false);
+        emit('agents.providers', {providers:[router.describe().find(item=>item.id==='model-api')]});
+      } else {
+        const provider = await router.setEnabled('model-api', true);
+        const adapter = router.resolve('model-api');
+        await adapter.check({force:true});
+        emit('agents.providers', {providers:[adapter.cap]});
+        return {profile, provider};
+      }
+      return {profile};
+    }
     case 'models.profile.delete': {
       const profiles = await modelBackends.listProfiles();
       const id = String(p.id || '');
