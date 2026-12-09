@@ -78,6 +78,7 @@ class ModelApiProvider {
     if (!selected) throw new Error('The selected model profile is no longer available. Refresh the model list.');
     const prompt = String(input.prompt || '');
     if (!prompt.trim()) throw new Error('The model prompt is empty.');
+    if (prompt.length > 200000) throw new Error('The model prompt exceeds the 200,000-character limit.');
     if (typeof input.approve !== 'function' || !await input.approve(
       'Send prompt to ' + selected.label,
       'This prompt and conversation context will be sent to ' + selected.backendId +
@@ -88,6 +89,8 @@ class ModelApiProvider {
     const key = input.room.id + '-' + input.member.id;
     const history = this.history.get(key) || [];
     const messages = [...history, { role: 'user', content: prompt }];
+    const budget = 300000;
+    while (messages.length > 2 && messages.reduce((total, message) => total + message.content.length, 0) > budget) messages.splice(0, 2);
     const result = await this.manager.chat(selected.profileId, selected.nativeModelId, messages, {
       signal: input.signal,
       onDelta: text => {
@@ -97,7 +100,7 @@ class ModelApiProvider {
     if (input.signal?.aborted) throw new Error('The model request was cancelled.');
     const answer = String(result.text || '');
     if (!answer) throw new Error('The model returned an empty response.');
-    const next = [...messages, { role: 'assistant', content: answer }];
+    const next = [...messages, { role: 'assistant', content: answer.slice(-200000) }];
     this.history.set(key, next.slice(-24));
     const sessionId = 'api-' + String(input.room.id) + '-' + String(input.member.id);
     input.event({ kind: 'session', id: sessionId });
