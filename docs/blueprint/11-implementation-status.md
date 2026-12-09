@@ -1,0 +1,52 @@
+# Implementation Status — 2026-12-09
+
+This is a living implementation ledger. The blueprint remains normative; this file records source progress and does not waive any phase acceptance gate.
+
+## Current branch
+- Repository: `Crofl/mobile-codex-fork`
+- Branch: `feature/acp-client-v2`
+- Pull request: #1 (draft)
+- Device target: Samsung Galaxy A71, ARM64, Android 10+
+- Policy: finish the planned source implementation and automated verification before the next device-install round. Device acceptance remains mandatory before release.
+
+## Implemented in source
+
+| Area | Current state | Evidence / limitation |
+|---|---|---|
+| OpenCode ACP | Experimental integration wired into Android host, provider router, session lifecycle, streaming, cancellation and mobile MCP bridge | Still needs real PRoot/ARM64 and A71 acceptance |
+| English locale for OpenCode account controls | Missing English entries added to both packaged catalogs | Static catalog parity and agent UI translation coverage checked |
+| Copilot CLI ACP | Experimental provider adapter, official npm package installation, official OAuth device-code login, isolated `COPILOT_HOME`, ACP launch and mobile MCP permission bridge | ACP is public preview; CLI/runtime compatibility and OAuth storage behavior not device-verified |
+| Copilot tool boundary | Native read/write/shell/URL/memory tool categories denied; app-owned mobile MCP server is the permitted workspace path | Must validate actual Copilot CLI flag semantics and ACP tool behavior against pinned runtime |
+| Provider registry/UI | Copilot moved from an incorrect `verified-free` descriptor to opt-in `experimental`; account and invite UI surfaces added | No Copilot multi-profile support claimed |
+| Codex profiles | Existing implementation supports up to 100 profile entries with staged add/switch recovery | Stress, storage and security acceptance still required |
+
+## Not yet implemented or not yet verified
+
+- Shared versioned agent/model contracts and model-backend registry.
+- Gemini API, Groq, OpenRouter, OpenCode Zen, generic OpenAI-compatible, and remote Ollama backend adapters.
+- Unified provider-specific account profile manager beyond existing Codex profile support.
+- Copilot multi-profile separation; the current integration deliberately exposes one isolated CLI home.
+- Workspace/editor/Git/terminal feature parity audit and remaining UX work.
+- Full task-state persistence, snapshots, diff review and interrupted-task recovery acceptance.
+- Custom updater end-to-end signature, checksum, compatibility and rollback acceptance.
+- Release signing key and signed production APK.
+- Galaxy A71 acceptance for OpenCode, Copilot, existing Codex and Antigravity regression.
+
+## Security and billing notes
+
+- No quota rotation, token scraping, credential copying, automatic account switching, hidden paid fallback, or auto-recharge.
+- Copilot Free/paid access and AI-credit limits are account- and time-dependent. The app does not infer free access from CLI installation and does not currently query Copilot usage; usage must be shown as unavailable until a supported, non-billable source exists.
+- Copilot CLI may use an OS keychain or a plaintext config fallback on Linux. The isolated home is app-private, but Android Keystore-backed encryption has not been proven for this CLI credential store. Keep the provider experimental and do not describe the CLI token as Keystore-encrypted.
+- ACP Copilot support is documented as public preview and may change.
+
+## Next implementation sequence
+
+1. Close shared contracts and security foundations.
+2. Complete the model-backend adapters and catalog/capability metadata.
+3. Complete provider-specific account management and profile isolation.
+4. Continue workspace, terminal, session and agentic workflow integration.
+5. Complete updater and release engineering.
+6. Run full automated regression and security review.
+7. Only then perform the consolidated Galaxy A71 install/acceptance round and fix all device findings before release.
+
+A provider remains `experimental` until its full applicable acceptance gate passes.
