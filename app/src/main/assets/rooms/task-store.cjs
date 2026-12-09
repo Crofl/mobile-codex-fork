@@ -33,8 +33,19 @@ class TaskStore {
     this.clock = clock;
     this.maxRecords = Math.max(50, Math.min(1000, Number(maxRecords) || 200));
     this.queue = Promise.resolve();
+    this.recoveryWarning = '';
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    this.records = this._read();
+    try { this.records = this._read(); }
+    catch (error) {
+      this.records = [];
+      this.recoveryWarning = String(error?.message || error).slice(0, 300);
+      if (fs.existsSync(this.file)) {
+        const archive = this.file + '.corrupt-' + this.clock();
+        try { fs.renameSync(this.file, archive); }
+        catch { throw new TaskStoreError('task-store-archive', 'The damaged task history could not be preserved.'); }
+      }
+      this._write();
+    }
     this._recoverInterrupted();
   }
 
