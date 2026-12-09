@@ -1,0 +1,81 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { CopilotProvider } = require('../app/src/main/assets/rooms/copilot-provider.cjs');
+const { ProviderRouter, assertAdapter, ADAPTER_CONTRACT } = require('../app/src/main/assets/rooms/provider-router.cjs');
+const registry = require('../app/src/main/assets/rooms/provider-registry.cjs');
+
+function options(extra = {}) {
+  return { root: '/tmp/mobile-codex-copilot-test', host: async () => ({}), emit: () => {}, ...extra };
+}
+
+test('Copilot ACP provider is experimental, disabled by default, and satisfies the adapter contract', () => {
+  const descriptor = registry.find('copilot');
+  const provider = new CopilotProvider(options());
+  assertAdapter(provider, 'copilot');
+  assert.deepEqual(ADAPTER_CONTRACT.every(method => typeof provider[method] === 'function'), true);
+  assert.equal(descriptor.adapter, 'acp');
+  assert.equal(descriptor.status, 'experimental');
+  assert.equal(descriptor.enabledByDefault, false);
+  assert.equal(descriptor.verifiedFreeOn, null);
+  assert.equal(registry.isEnabled(descriptor), false);
+  assert.equal(registry.isEnabled(descriptor, { copilot: true }), true);
+  assert.equal(provider.cap.models[0].id, 'account-default');
+  assert.equal(provider.cap.approval, 'android-approval');
+});
+
+test('Copilot ACP permissions require Android approval and select a one-time allow option', async () => {
+  const provider = new CopilotProvider(options());
+  const request = {
+    toolCall: { title: 'mobile read file' },
+    options: [
+      { optionId: 'deny', name: 'Reject', kind: 'reject_once' },
+      { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+      { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+    ],
+  };
+  let detail = '';
+  const turn = { signal: new AbortController().signal, approve: async (title, value) => {
+    assert.match(title, /Copilot/); detail = value; return true;
+  }};
+  assert.equal(await provider.permissionHandler(request, turn), 'allow');
+  assert.match(detail, /mobile read file/);
+  assert.equal(await provider.permissionHandler(request, { ...turn, approve: async () => false }), null);
+  assert.equal(await provider.permissionHandler(request, null), null);
+  const abort = new AbortController(); abort.abort();
+  assert.equal(await provider.permissionHandler(request, { ...turn, signal: abort.signal }), null);
+});
+
+test('Copilot runtime, service routing, and Android host packaging are wired', () => {
+  const root = path.join(__dirname, '../app/src/main');
+  const bridge = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/AgentBridge.java'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/Engine.java'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'assets/rooms/service.cjs'), 'utf8');
+  const runtime = fs.readFileSync(path.join(root, 'assets/rooms/provider-runtime.py'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'assets/web/agents-ui.js'), 'utf8');
+  assert.ok(bridge.includes('copilot-provider.cjs'));
+  assert.ok(engine.includes('"claude","agy","opencode","copilot"'));
+  assert.ok(service.includes("descriptor.id==='copilot'"));
+  assert.ok(runtime.includes("choices=['claude', 'agy', 'opencode', 'copilot']"));
+  assert.ok(ui.includes("{id:'copilot', provider:'copilot'"));
+});
+
+test('Copilot is created only after explicit opt-in', async () => {
+  const created = [];
+  const router = new ProviderRouter({ create: descriptor => {
+    created.push(descriptor.id);
+    if (descriptor.id === 'copilot') return new CopilotProvider(options());
+    return {
+      check: async () => ({}), run: async () => ({}), validate: async () => {},
+      end: async () => {}, setupStart: async () => ({}), setupInput: async () => ({}),
+      setupStop: async () => ({}), dispose: async () => {},
+    };
+  }});
+  assert.equal(created.includes('copilot'), false);
+  await router.setEnabled('copilot', true);
+  assert.equal(router.resolve('copilot').cap.name, 'GitHub Copilot');
+  assert.equal(created.filter(id => id === 'copilot').length, 1);
+  await router.setEnabled('copilot', false);
+});
