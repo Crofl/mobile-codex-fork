@@ -18,6 +18,7 @@ This is a living implementation ledger. The blueprint remains normative; this fi
 | Copilot CLI ACP | Experimental provider adapter, official npm package installation, official OAuth device-code login, isolated `COPILOT_HOME`, ACP launch, non-inference `/usage` health probe and mobile MCP permission bridge | ACP is public preview; CLI/runtime compatibility and OAuth storage behavior not device-verified |
 | Copilot tool boundary | Native read/write/shell/URL/memory tool categories denied; app-owned mobile MCP server is the permitted workspace path | Must validate actual Copilot CLI flag semantics and ACP tool behavior against pinned runtime |
 | Shared foundations | Versioned agent/model contracts, adapter lifecycle validation, Android Keystore AES-GCM credential vault, secret-reference profile metadata and explicit approval-decision validation | Full contract migration across legacy agents and end-to-end secret-redaction regression still pending |
+| Agentic task recovery | Persistent state transitions, approval/session/tool event metadata, crash recovery classification, task history UI, no automatic replay and no prompt/delta persistence | Remote-session resume action, snapshots/diff review and end-to-end tool approval acceptance remain incomplete |
 | Model backends | Gemini, Groq, OpenRouter, Ollama and generic OpenAI-compatible model catalog/chat adapters; Models settings UI; chat-only Model API agent with per-turn approval | OpenCode Zen remains managed by official OpenCode auth; usage/free-tier status is not inferred |
 | Provider registry/UI | Copilot moved from an incorrect `verified-free` descriptor to opt-in `experimental`; Model API agent is enabled only after a backend profile is added; account and invite UI surfaces added | No Copilot multi-profile support claimed |
 | Codex profiles | Up to 100 profiles; saved OAuth snapshots and switch-recovery backups now use Android Keystore AES-GCM; only the active runtime `auth.json` remains plaintext in app-private storage for the official CLI | Robolectric regression and real Android Keystore acceptance still required |
@@ -29,7 +30,7 @@ This is a living implementation ledger. The blueprint remains normative; this fi
 - Unified provider-specific account profile manager beyond existing Codex profile support; Model API profiles are managed separately but CLI multi-profile isolation is not implemented.
 - Copilot multi-profile separation; the current integration deliberately exposes one isolated CLI home.
 - Workspace/editor/Git/terminal feature parity audit and remaining UX work.
-- Full task-state persistence, snapshots, diff review and interrupted-task recovery acceptance.
+- Workspace snapshots, diff review and end-to-end interrupted-task recovery acceptance.
 - Custom updater end-to-end signature, checksum, compatibility and rollback acceptance.
 - Release signing key and signed production APK.
 - Galaxy A71 acceptance for OpenCode, Copilot, existing Codex and Antigravity regression.
