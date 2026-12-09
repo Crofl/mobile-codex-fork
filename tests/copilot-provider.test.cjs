@@ -24,6 +24,7 @@ test('Copilot ACP provider is experimental, disabled by default, and satisfies t
   assert.equal(registry.isEnabled(descriptor, { copilot: true }), true);
   assert.equal(provider.cap.models[0].id, 'account-default');
   assert.equal(provider.cap.approval, 'android-approval');
+  assert.ok(provider.probe.toString().includes("client.prompt('/usage'"));
 });
 
 test('Copilot ACP permissions require Android approval and select a one-time allow option', async () => {
