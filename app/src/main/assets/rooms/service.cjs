@@ -147,9 +147,10 @@ async function action(method,p={}) {
       return {profile, provider};
     }
     case 'models.profile.enable': {
+      if (typeof p.enabled !== 'boolean') throw new Error('A model profile enabled value must be boolean.');
       if ([...runProviders.values()].includes('model-api'))
         throw new Error('A Model API task is running. Stop it before changing model profile availability.');
-      const profile = await modelBackends.setProfileEnabled(String(p.id || ''), p.enabled === true);
+      const profile = await modelBackends.setProfileEnabled(String(p.id || ''), p.enabled);
       const enabled = (await modelBackends.listProfiles()).some(item => item.enabled !== false);
       if (!enabled) {
         await router.setEnabled('model-api', false);
