@@ -135,6 +135,9 @@ test('task store is packaged, allowlisted and surfaced in the recovery settings 
   assert.ok(html.includes('tasks-ui.js'));
   assert.ok(app.includes("window.MobileCodexTasks?.init"));
   assert.ok(ui.includes("call('agents.tasks.list'"));
+  assert.ok(ui.includes("call('recovery.preview', { id: entry.id }"));
+  assert.ok(ui.includes("call('recovery.restore', { id: entry.id }"));
+  assert.ok(ui.includes("if (!confirm(t('현재 파일을 변경 전 사본으로 복원할까요? 이 작업은 현재 내용을 덮어씁니다.'))) return;"));
   assert.ok(ui.includes("call('recovery.list', { taskId: task.runId }"));
   assert.ok(documents.includes('backup(Mutation m, String mime, String taskId)'));
   assert.ok(documents.includes('"taskId", taskId == null ? "" : taskId'));
@@ -159,6 +162,8 @@ test('task history UI has English coverage for states and recovery messages', ()
     '공급자 세션을 수동으로 이어갈 수 있는지 확인하세요.',
     '원격 세션은 복구할 수 없으며, 새 요청에 필요한 문맥만 확인할 수 있습니다.',
     '마지막 오류','공급자 세션 ID','공급자 세션 ID 없음','작업 기록을 불러오는 중…','작업 기록 업데이트 완료','손상된 이전 작업 기록을 별도 보관했습니다.','이 작업의 복구 사본 확인','같은 프로젝트를 선택했는지 확인하세요. 이 작업에 연결된 파일 복구 사본이 없습니다.',
+    '미리 보기','변경 전 사본','현재 파일','파일이 존재하지 않습니다.','이 사본으로 복원',
+    '현재 파일을 변경 전 사본으로 복원할까요? 이 작업은 현재 내용을 덮어씁니다.','복구 사본을 적용했습니다.',
   ];
   for (const key of keys) assert.ok(catalog[key], 'Missing task translation: ' + key);
   assert.ok(html.includes('작업 기록 및 복구'));
