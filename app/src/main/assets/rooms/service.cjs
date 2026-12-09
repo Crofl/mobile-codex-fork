@@ -4,6 +4,7 @@
 // and are reached through provider-router.cjs, so adding one does not change this file's flow.
 const {CliProvider,lines,turnImages}=require('./providers.cjs');
 const {OpenCodeProvider}=require('./opencode-provider.cjs');
+const {CopilotProvider}=require('./copilot-provider.cjs');
 const {ProviderRouter}=require('./provider-router.cjs');
 const {redact}=require('./redact.cjs');
 const pending=new Map();let seq=0,closed=false;
@@ -19,6 +20,7 @@ const root=process.argv[2];
 const router=new ProviderRouter({create:descriptor=>{
   if(descriptor.adapter==='cli')return new CliProvider(descriptor.id,{root,host,emit});
   if(descriptor.adapter==='acp'&&descriptor.id==='opencode')return new OpenCodeProvider({root,host,emit});
+  if(descriptor.adapter==='acp'&&descriptor.id==='copilot')return new CopilotProvider({root,host,emit});
   throw new Error('지원하지 않는 연결 방식입니다.');
 }});
 const runs=new Map(),runProviders=new Map();
