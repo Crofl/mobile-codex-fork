@@ -102,7 +102,7 @@ class ModelApiProvider {
     if (!answer) throw new Error('The model returned an empty response.');
     const next = [...messages, { role: 'assistant', content: answer.slice(-200000) }];
     this.history.set(key, next.slice(-24));
-    const sessionId = 'api-' + String(input.room.id) + '-' + String(input.member.id);
+    const sessionId = 'api-' + String(input.room.id).slice(0, 35) + '-' + String(input.member.id).slice(0, 35);
     input.event({ kind: 'session', id: sessionId });
     return { text: answer, sessionId };
   }
