@@ -41,6 +41,23 @@ test('profiles store API keys only in the secret store and expose safe metadata'
   assert.equal(values.size, 0);
 });
 
+
+test('model profiles can be disabled without deleting encrypted credentials', async () => {
+  const { secretStore, values } = stores();
+  const manager = new ModelBackendManager({ secretStore });
+  await manager.createProfile({ id: 'gr-toggle', backendId: 'groq', label: 'Groq', apiKey: 'secret-value' });
+  const disabled = await manager.setProfileEnabled('gr-toggle', false);
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.secretConfigured, true);
+  assert.equal(values.get('ref-model-backend:gr-toggle'), 'secret-value');
+  await assert.rejects(manager.listModels('gr-toggle'), { code: 'profile-unavailable' });
+  const enabled = await manager.setProfileEnabled('gr-toggle', true);
+  assert.equal(enabled.enabled, true);
+  assert.equal(values.get('ref-model-backend:gr-toggle'), 'secret-value');
+  await manager.removeProfile('gr-toggle');
+  assert.equal(values.size, 0);
+});
+
 test('file profile store persists only non-secret metadata and rejects corrupt data', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mobile-model-profiles-'));
   const file = path.join(directory, 'profiles.json');
