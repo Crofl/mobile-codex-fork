@@ -89,6 +89,30 @@ test('task state transitions reject invalid jumps and redact stored errors', asy
   } finally { temp.cleanup(); }
 });
 
+
+test('task store is packaged, allowlisted and surfaced in the recovery settings UI', () => {
+  const root = path.join(__dirname, '../app/src/main');
+  const bridge = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/AgentBridge.java'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'java/dev/mobilecodex/app/Engine.java'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'assets/rooms/service.cjs'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'assets/web/index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'assets/web/app.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(root, 'assets/web/tasks-ui.js'), 'utf8');
+  assert.ok(bridge.includes('"task-store.cjs"'));
+  assert.ok(engine.includes('"agents.tasks.list"'));
+  assert.ok(engine.includes('"agents.tasks.get"'));
+  assert.ok(service.includes('new TaskStore'));
+  assert.ok(service.includes("taskStore.transition(runId,'analyzing')"));
+  assert.ok(service.includes("taskStore.transition(runId,'completed'"));
+  assert.ok(service.includes("taskStore.transition(runId,'cancelling')"));
+  assert.ok(service.includes("case 'agents.tasks.list'"));
+  assert.ok(html.includes('data-settings-tab="tasks"'));
+  assert.ok(html.includes('tasks-ui.js'));
+  assert.ok(app.includes("window.MobileCodexTasks?.init"));
+  assert.ok(ui.includes("call('agents.tasks.list'"));
+  assert.ok(!ui.includes('promptText'));
+});
+
 test('task store rejects corrupt and unsupported schemas', () => {
   const temp = tempStore();
   try {
