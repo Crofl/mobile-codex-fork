@@ -45,6 +45,10 @@ test('Copilot ACP permissions require Android approval and select a one-time all
   assert.match(detail, /mobile read file/);
   assert.equal(await provider.permissionHandler(request, { ...turn, approve: async () => false }), null);
   assert.equal(await provider.permissionHandler(request, null), null);
+  let approvalCalls = 0;
+  const rejectOnly = { toolCall: request.toolCall, options: [{ optionId: 'deny', kind: 'reject_once' }] };
+  assert.equal(await provider.permissionHandler(rejectOnly, { ...turn, approve: async () => { approvalCalls++; return true; } }), null);
+  assert.equal(approvalCalls, 0);
   const abort = new AbortController(); abort.abort();
   assert.equal(await provider.permissionHandler(request, { ...turn, signal: abort.signal }), null);
 });
