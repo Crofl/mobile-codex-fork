@@ -8,7 +8,7 @@ const BACKENDS = Object.freeze([
   Object.freeze({ id: 'gemini', name: 'Google Gemini API', protocol: 'gemini', auth: 'api-key', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta', status: 'experimental' }),
   Object.freeze({ id: 'groq', name: 'Groq', protocol: 'openai', auth: 'api-key', defaultEndpoint: 'https://api.groq.com/openai/v1', status: 'experimental' }),
   Object.freeze({ id: 'openrouter', name: 'OpenRouter', protocol: 'openai', auth: 'api-key', defaultEndpoint: 'https://openrouter.ai/api/v1', status: 'experimental' }),
-  Object.freeze({ id: 'opencode-zen', name: 'OpenCode Zen', protocol: 'agent-managed', auth: 'opencode-auth', defaultEndpoint: null, status: 'planned' }),
+  Object.freeze({ id: 'opencode-zen', name: 'OpenCode Zen', protocol: 'agent-managed', auth: 'opencode-auth', defaultEndpoint: null, status: 'agent-managed' }),
   Object.freeze({ id: 'ollama', name: 'Ollama', protocol: 'ollama', auth: 'optional', defaultEndpoint: 'http://localhost:11434', status: 'experimental' }),
   Object.freeze({ id: 'openai-compatible', name: 'OpenAI-compatible API', protocol: 'openai', auth: 'api-key', defaultEndpoint: null, status: 'experimental' }),
 ]);
