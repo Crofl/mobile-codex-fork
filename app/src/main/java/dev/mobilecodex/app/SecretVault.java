@@ -89,6 +89,10 @@ final class SecretVault {
         }
     }
 
+    synchronized boolean contains(String reference) throws IOException {
+        return file(reference).isFile();
+    }
+
     synchronized void delete(String reference) throws IOException {
         Files.deleteIfExists(file(reference).toPath());
     }
