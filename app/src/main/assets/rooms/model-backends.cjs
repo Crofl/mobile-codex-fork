@@ -151,7 +151,6 @@ class FileProfileStore {
     return this._mutate(() => {
       const rows = this._read();
       const index = rows.findIndex(row => row.id === profile.id);
-      if (index < 0 && rows.length >= MAX_MODEL_PROFILES) throw new ModelBackendError('profile-limit', 'A maximum of 100 model profiles can be stored.');
       if (index < 0) rows.push(profile); else rows[index] = profile;
       this._write(rows);
     });
