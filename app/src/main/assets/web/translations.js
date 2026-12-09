@@ -1632,5 +1632,7 @@ window.MobileCodexEnglish = {
   "계정 전환 복구 정보를 찾지 못했습니다.": "Could not find account-switch recovery data.",
   "저장된 계정 정보를 마이그레이션하지 못했습니다.": "Could not migrate saved account information.",
   "Maksimal 100 profil Codex dapat disimpan. Hapus profil yang tidak digunakan sebelum menambahkan akun baru.": "A maximum of 100 Codex profiles can be stored. Delete unused profiles before adding another account.",
-  "손상된 이전 작업 기록을 별도 보관했습니다.": "The damaged previous task history was archived separately."
+  "손상된 이전 작업 기록을 별도 보관했습니다.": "The damaged previous task history was archived separately.",
+  "이 작업의 복구 사본 확인": "View recovery snapshots for this task",
+  "같은 프로젝트를 선택했는지 확인하세요. 이 작업에 연결된 파일 복구 사본이 없습니다.": "Make sure the same project is selected. No file recovery snapshots are linked to this task."
 };
