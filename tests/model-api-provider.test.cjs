@@ -62,6 +62,21 @@ test('disabled model profiles are omitted from the agent model catalog', async (
   assert.deepEqual(cap.models.map(model => model.profileId), ['on']);
 });
 
+
+test('all-disabled model profiles are not misreported as signed out', async () => {
+  const manager = {
+    async listProfiles() { return [{ id: 'off', backendId: 'groq', label: 'Disabled', enabled: false }]; },
+    async listModels() { throw new Error('must not query disabled profile'); },
+    async chat() { throw new Error('unused'); },
+  };
+  const provider = new ModelApiProvider({ manager });
+  const cap = await provider.check({ force: true });
+  assert.equal(cap.state, 'unverified');
+  assert.equal(cap.auth, 'signed_in');
+  assert.match(cap.reason, /All model backend profiles are disabled/);
+  assert.deepEqual(cap.models, []);
+});
+
 test('Model API chat turns require explicit cost/privacy approval and stream deltas', async () => {
   const manager = fakeManager();
   const provider = new ModelApiProvider({ manager });
