@@ -15,15 +15,18 @@ class CopilotProvider extends OpenCodeProvider {
       ...options,
       permissionHandler: async (request, turn) => {
         if (!turn || turn.signal?.aborted || typeof turn.approve !== 'function') return null;
+        // A permission prompt is only actionable if ACP supplied an explicit allow
+        // choice. Never show an approval dialog that could approve a deny-only call.
+        const allowed = (request?.options || []).find(option =>
+          ['allow_once', 'allow_session', 'allow_always'].includes(option.kind));
+        if (!allowed?.optionId) return null;
         const detail = JSON.stringify({
           toolCall: request?.toolCall || null,
           options: (request?.options || []).map(option => ({ name: option.name, kind: option.kind })),
         }).slice(0, 6000);
         const approved = await turn.approve('GitHub Copilot requests tool permission', detail);
-        if (!approved) return null;
-        const allowed = (request?.options || []).find(option =>
-          ['allow_once', 'allow_session', 'allow_always'].includes(option.kind));
-        return allowed?.optionId || null;
+        if (!approved || turn.signal?.aborted) return null;
+        return allowed.optionId;
       },
     }, 'copilot');
     this.cap.name = 'GitHub Copilot';
