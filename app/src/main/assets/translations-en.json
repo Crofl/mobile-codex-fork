@@ -1376,7 +1376,7 @@
   "주소 복사": "Copy address",
   "로그인 주소를 복사했습니다.": "Sign-in address copied.",
   "로그인 마침": "Finish sign-in",
-  "브라우저에서 로그인하고 필요한 코드를 입력해 주세요. 첫 설정까지 마치면 '로그인 마침'을 눌러 주세요.": "Sign in through your browser and enter the code if requested. After the first-run setup, tap 'Finish sign-in'.",
+  "브라우저에서 로그인하고 필요한 코드를 입력해 주세요. 첫 설정까지 마치면 '로그인 마침'을 눌러 주세요.": "Sign in in your browser and enter the requested code. When setup is complete, tap 'Finish login'.",
   "진행 보기": "View progress",
   "캐릭터": "Character",
   "글자 아이콘": "Letter icon",
@@ -1639,5 +1639,9 @@
   "현재 파일": "Current file",
   "파일이 존재하지 않습니다.": "The file does not exist.",
   "현재 파일을 변경 전 사본으로 복원할까요? 이 작업은 현재 내용을 덮어씁니다.": "Restore the current file from this previous snapshot? This will overwrite its current contents.",
-  "복구 사본을 적용했습니다.": "Recovery snapshot restored."
+  "복구 사본을 적용했습니다.": "Recovery snapshot restored.",
+  "모델 백엔드 설정": "Model backend settings",
+  "실험 기능 · 비활성화됨": "Experimental · Disabled",
+  "실험 기능 비활성화": "Disable experimental feature",
+  "{provider} 로그인": "{provider} sign-in"
 }
