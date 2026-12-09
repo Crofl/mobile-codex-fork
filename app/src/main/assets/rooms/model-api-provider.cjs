@@ -82,7 +82,7 @@ class ModelApiProvider {
     if (typeof input.approve !== 'function' || !await input.approve(
       'Send prompt to ' + selected.label,
       'This prompt and conversation context will be sent to ' + selected.backendId +
-        '. The provider may charge for usage. Cost and remaining credits are not verified by Mobile Codex.\\n\\n' +
+        '. The provider may charge for usage. Cost and remaining credits are not verified by Mobile Codex.\n\n' +
         prompt.slice(0, 1200)
     )) throw new Error('The model request was not approved.');
 
