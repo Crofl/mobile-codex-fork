@@ -10,11 +10,13 @@ const { buildOpenCodeMobileMcpServer, createOpenCodeAcpClient } = require('./ope
  * All project/phone operations remain behind the existing mobile MCP relay and Android host.
  */
 class OpenCodeProvider extends CliProvider {
-  constructor(options) {
-    super('opencode', options);
+  constructor(options, providerId = 'opencode') {
+    super(providerId, options);
+    this.providerId = providerId;
+    this.permissionHandler = typeof options.permissionHandler === 'function' ? options.permissionHandler : async () => null;
     this.cap = {
       ...this.cap,
-      name: 'OpenCode',
+      name: providerId === 'copilot' ? 'GitHub Copilot' : 'OpenCode',
       resume: true,
       streaming: true,
       approval: 'mobile-mcp',
@@ -68,7 +70,7 @@ class OpenCodeProvider extends CliProvider {
           },
           // OpenCode's own tools are hard-denied in its private config. The only exposed
           // tools are mobile MCP tools, whose calls are checked again by this.mcp().
-          onPermission: async () => null,
+          onPermission: request => this.permissionHandler(request, session.turn),
         });
         session.child.stderr.resume();
         session.child.once('close', () => {
