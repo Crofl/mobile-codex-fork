@@ -1004,7 +1004,7 @@ public final class Engine {
         }
         if (action.startsWith("agents.")) {
             // Native run/stop RPCs are internal; the WebView only requests catalog/setup operations.
-            if(!Set.of("agents.providers","agents.providers.check","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop").contains(action)){
+            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop").contains(action)){
                 reply.complete(null,new IOException(t("지원하지 않는 에이전트 요청입니다.")));return;
             }
             agentRequests.incrementAndGet();
