@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+import urllib.error
 
 spec = importlib.util.spec_from_file_location('cleanup', Path(__file__).parents[1] / 'tools/cleanup_actions.py')
 cleanup = importlib.util.module_from_spec(spec)
