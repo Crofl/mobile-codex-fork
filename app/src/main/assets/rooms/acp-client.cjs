@@ -136,14 +136,17 @@ class AcpClient {
     const completed = new Promise((resolve, reject) => { turn.resolve = resolve; turn.reject = reject; });
     this.turn = turn;
     if (signal) {
-      turn.abort = () => this.cancel().catch(error => this._failTurn(error));
+      turn.abort = () => {
+        this.cancel().catch(error => this.onError(error));
+        this._finishTurn(new Error('ACP turn was cancelled'));
+      };
       signal.addEventListener('abort', turn.abort, { once: true });
     }
     try {
       const response = await this.transport.request('session/prompt', {
         sessionId: this.sessionId,
         prompt: [{ type: 'text', text }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
-      }, { timeoutMs: 600000 });
+      }, { timeoutMs: 600000, signal });
       if (this.protocolVersion === 1) {
         turn.stopReason = response?.stopReason || '';
         turn.accepted = true;

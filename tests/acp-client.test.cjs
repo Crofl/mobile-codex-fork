@@ -67,13 +67,28 @@ test('ACP cancellation sends session/cancel and stale session updates are ignore
   const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
   const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s3'});await created;
   const abort=new AbortController(),pending=h.client.prompt('work',{signal:abort.signal});await new Promise(resolve=>setImmediate(resolve));h.respond('session/prompt',{messageId:'m3'});
-  abort.abort();await new Promise(resolve=>setImmediate(resolve));
+  abort.abort();
+  await assert.rejects(pending,/cancelled/);
+  await new Promise(resolve=>setImmediate(resolve));
   assert.ok(h.requests.some(item=>item.method==='session/cancel'));
   h.notify('session/update',{sessionId:'old',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'ignored'}}});
   assert.equal(events.some(event=>event.text==='ignored'),false);
-  const disposed=h.client.dispose();
-  await assert.rejects(pending,/disposed/);
-  await disposed;
+  await h.client.dispose();
+});
+
+
+test('ACP abort cancels an unacknowledged prompt and clears its pending transport request',async()=>{
+  const h=harness();
+  const init=h.client.initialize();await new Promise(resolve=>setImmediate(resolve));h.respond('initialize',{protocolVersion:2,capabilities:{session:{}}});await init;
+  const created=h.client.createSession();await new Promise(resolve=>setImmediate(resolve));h.respond('session/new',{sessionId:'s-cancel'});await created;
+  const abort=new AbortController(),pending=h.client.prompt('slow prompt',{signal:abort.signal});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(h.requests.some(item=>item.method==='session/prompt'));
+  abort.abort();
+  await assert.rejects(pending,/cancelled/);
+  assert.ok(h.requests.some(item=>item.method==='session/cancel'));
+  assert.equal(h.client.transport.pending.size,0);
+  await h.client.dispose();
 });
 
 test('ACP v2 whole-message updates are surfaced as text deltas',async()=>{
