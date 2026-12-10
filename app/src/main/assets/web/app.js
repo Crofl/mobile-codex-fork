@@ -6,6 +6,8 @@
   const $ = id => document.getElementById(id), C = window.UiCore;
   const pending = new Map(), requestQueue = new Map();
   let agentUi = null;
+  let modelsUi = null;
+  let tasksUi = null;
   let queueSignature='', queueSteerNow=false, queueRequest=null, codexClockReceivedAt=0;
   let liveUi = null;
   let reportsUi = null;
@@ -2213,6 +2215,15 @@
     const status = node('p', statusText, 'muted account-action-status' + (accountActionStatus.error || state.authError ? ' error' : ''));
     status.id = 'accounts-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = !statusText; target.append(status);
     const profiles = Array.isArray(state.accounts) ? state.accounts : [];
+    const title = $('accounts-title');
+    if (title) title.textContent = 'Codex · ChatGPT (' + profiles.length + '/100)';
+    const add = $('account-add');
+    if (add) {
+      add.disabled = profiles.length >= 100;
+      add.setAttribute('aria-label', profiles.length >= 100
+        ? t('Maksimal 100 profil Codex tersimpan')
+        : t('ChatGPT 계정 추가'));
+    }
     for (const profile of profiles) {
       const row = node('div', null, 'account-profile' + (profile.active ? ' active' : ''));
       const mark = node('span', profile.active ? '✓' : (profile.email || 'C').charAt(0).toUpperCase(), 'account-profile-mark');
@@ -2325,6 +2336,8 @@
   }
   function selectSettingsTab(name) {
     if (name === 'account') agentUi?.refreshProviders();
+    if (name === 'models') modelsUi?.load();
+    if (name === 'tasks') tasksUi?.load();
     document.querySelectorAll('[data-settings-tab]').forEach(button => {
       const selected = button.dataset.settingsTab === name;
       button.classList.toggle('active', selected);
@@ -2348,7 +2361,8 @@
     $('files-toggle').setAttribute('aria-controls', 'file-panel');
     $('files-toggle').setAttribute('aria-expanded', String(open));
   }
-  function openAccountSettings() { selectSettingsTab('account'); show('settings-dialog'); sidebar(false); loadUsage(); }
+  function openAccountSettings() { selectSettingsTab('account'); show('settings-dialog'); sidebar(false); loadUsage(); agentUi?.refreshProviders(); }
+  function openModelSettings() { selectSettingsTab('models'); show('settings-dialog'); sidebar(false); modelsUi?.load(); }
   async function loadUsage() {
     if (usageLoading || resetCreditBusy) return;
     const status = $('usage-status'), target = $('usage-limits');
@@ -2839,6 +2853,7 @@
     const selected = tab.dataset.settingsTab; selectSettingsTab(selected);
     if (selected === 'personal' && !instructionsLoaded) loadInstructions();
     if (selected === 'account') loadUsage();
+    if (selected === 'models') modelsUi?.load();
     if (selected === 'tools') refreshLinuxStatus();
     if (selected === 'updates') loadUpdates();
   }));
@@ -2994,7 +3009,9 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   const resetCreditPanel = $('reset-credits');
-  agentUi = window.MobileCodexAgents?.init({call, getState:()=>state, toast, show, close, closeAddMenu:()=>closeComposerAddMenu(false), closeFilePanel:()=>setFilePanelOpen(false), openAccounts:openAccountSettings, usageGauge, usageTime, getCharacters:()=>characterState, characterIcon, agentAvatar, openLinuxSettings:()=>{ensureLinuxUi();selectSettingsTab('tools');show('settings-dialog');refreshLinuxStatus();$('linux-environment-card')?.scrollIntoView({block:'start'});}});
+  agentUi = window.MobileCodexAgents?.init({call, getState:()=>state, toast, show, close, closeAddMenu:()=>closeComposerAddMenu(false), closeFilePanel:()=>setFilePanelOpen(false), openAccounts:openAccountSettings, openModels:openModelSettings, usageGauge, usageTime, getCharacters:()=>characterState, characterIcon, agentAvatar, openLinuxSettings:()=>{ensureLinuxUi();selectSettingsTab('tools');show('settings-dialog');refreshLinuxStatus();$('linux-environment-card')?.scrollIntoView({block:'start'});}});
+  modelsUi = window.MobileCodexModels?.init({call, toast, refreshAgents:()=>agentUi?.refreshProviders()});
+  tasksUi = window.MobileCodexTasks?.init({call});
   $('usage-limits').after(resetCreditPanel);
   viewportChanged();
   call('state').then(async initial => { render(initial); loadCharacterPacks(); recoverVoiceInput(); loadUpdates(); try { acceptPickedAttachments(await call('attachments.recover'), ''); } catch {} }).catch(e => toast(e.message));

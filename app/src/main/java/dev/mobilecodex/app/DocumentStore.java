@@ -631,8 +631,9 @@ public final class DocumentStore {
             value.exists() ? value.lastModified() : 0, before, title, preview);
     }
     private String excerpt(String s) { return s.length() <= 6000 ? s : s.substring(0, 6000) + t("\n… (미리보기 생략)"); }
-    public synchronized JSONObject commit(Mutation m) throws Exception {
-        if (m.tree.startsWith("local:")) return commitLocal(m);
+    public synchronized JSONObject commit(Mutation m) throws Exception { return commit(m, ""); }
+    public synchronized JSONObject commit(Mutation m, String taskId) throws Exception {
+        if (m.tree.startsWith("local:")) return commitLocal(m, taskId);
         requireTree();
         if (!tree.toString().equals(m.tree)) throw new IOException(t("작업 폴더가 변경되어 요청을 취소했습니다."));
         String path = m.args.getString("path");
@@ -643,7 +644,7 @@ public final class DocumentStore {
             throw new IOException(t("확인하는 동안 파일이 변경되었습니다. 다시 시도해 주세요."));
         Node parent = resolve(WorkspacePath.parent(path));
         String recoveryId = "";
-        if (m.before != null) recoveryId = backup(m, resolve(path).mime);
+        if (m.before != null) recoveryId = backup(m, resolve(path).mime, taskId);
         switch (m.operation) {
             case "mobile_create", "mobile_mkdir" -> {
                 String mime = m.operation.equals("mobile_mkdir") ? Document.MIME_TYPE_DIR : "text/plain";
@@ -681,7 +682,7 @@ public final class DocumentStore {
         }
         return obj("ok", true, "operation", m.operation, "path", path, "recoveryId", recoveryId);
     }
-    private JSONObject commitLocal(Mutation m) throws Exception {
+    private JSONObject commitLocal(Mutation m, String taskId) throws Exception {
         requireWorkspaceAvailable();
         if (!generalSelected() || !localScope().equals(m.tree)) throw new IOException(t("작업 폴더가 변경되어 요청을 취소했습니다."));
         Mutation now = prepareLocal(m.operation, m.args);
@@ -690,7 +691,7 @@ public final class DocumentStore {
             throw new IOException(t("확인하는 동안 파일이 변경되었습니다. 다시 시도해 주세요."));
         String path = m.args.getString("path"); File value = local(path); String recoveryId = "";
         if (m.before != null) recoveryId = backup(m, value.exists() && value.isDirectory() ? Document.MIME_TYPE_DIR :
-            Optional.ofNullable(Files.probeContentType(value.toPath())).orElse("application/octet-stream"));
+            Optional.ofNullable(Files.probeContentType(value.toPath())).orElse("application/octet-stream"), taskId);
         switch (m.operation) {
             case "mobile_create" -> {
                 Files.createFile(value.toPath());
@@ -740,16 +741,17 @@ public final class DocumentStore {
         }
         if (!Arrays.equals(bytes(query(uri), TEXT_LIMIT), data)) throw new IOException(t("저장한 내용을 검증하지 못했습니다. 복구 사본을 확인해 주세요."));
     }
-    private String backup(Mutation m, String mime) throws Exception {
+    private String backup(Mutation m, String mime, String taskId) throws Exception {
         String id = UUID.randomUUID().toString();
         if (backups.getUsableSpace() < m.before.length + 10 * 1024 * 1024L) throw new IOException(t("복구 사본을 저장할 공간이 부족합니다."));
         Files.write(new File(backups, id + ".bin").toPath(), m.before);
         JSONObject meta = obj("id", id, "tree", m.tree, "workspace", workspace().optString("name", label), "path", m.args.getString("path"),
-            "mime", mime, "operation", m.operation, "timestamp", System.currentTimeMillis(), "sha256", WorkspacePath.hash(m.before));
+            "mime", mime, "operation", m.operation, "taskId", taskId == null ? "" : taskId, "timestamp", System.currentTimeMillis(), "sha256", WorkspacePath.hash(m.before));
         Files.write(new File(backups, id + ".json").toPath(), meta.toString().getBytes(StandardCharsets.UTF_8));
         return id;
     }
-    public synchronized JSONArray recoveryList() throws Exception {
+    public synchronized JSONArray recoveryList() throws Exception { return recoveryList(""); }
+    public synchronized JSONArray recoveryList(String taskId) throws Exception {
         JSONArray out = new JSONArray();
         File[] files = backups.listFiles((d, n) -> n.endsWith(".json"));
         if (files == null) return out;
@@ -757,7 +759,8 @@ public final class DocumentStore {
         String scope = generalSelected() ? localScope() : tree == null ? "" : tree.toString();
         for (File f : files) {
             JSONObject meta = parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
-            if (!scope.isEmpty() && meta.optString("tree").equals(scope)) {
+            if (!scope.isEmpty() && meta.optString("tree").equals(scope)
+                && (taskId == null || taskId.isBlank() || taskId.equals(meta.optString("taskId")))) {
                 meta.remove("tree"); out.put(meta);
             }
             if (out.length() >= 100) break;

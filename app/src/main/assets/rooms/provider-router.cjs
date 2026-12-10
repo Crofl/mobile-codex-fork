@@ -2,6 +2,7 @@
 // Connects the registry to adapters. One provider failing never affects another:
 // each adapter is created separately, and only enabled providers are ever created.
 const registry = require('./provider-registry.cjs');
+const { AGENT_ADAPTER_METHODS, assertAgentAdapter } = require('./contracts.cjs');
 
 /**
  * Methods every adapter must provide. The CLI adapter (CliProvider in providers.cjs) implements
@@ -15,17 +16,15 @@ const registry = require('./provider-registry.cjs');
  *   setupStop()     stop an installer or login
  *   dispose()       release everything, used at shutdown
  */
-const ADAPTER_CONTRACT = Object.freeze(['check', 'run', 'validate', 'end', 'setupStart', 'setupInput', 'setupStop', 'dispose']);
+const ADAPTER_CONTRACT = AGENT_ADAPTER_METHODS;
 
 class ProviderError extends Error {
   constructor(code, message) { super(message); this.name = 'ProviderError'; this.code = code; }
 }
 
 function assertAdapter(adapter, id) {
-  if (!adapter || typeof adapter !== 'object') throw new ProviderError('adapter-invalid', id + ': adapter is missing');
-  const missing = ADAPTER_CONTRACT.filter(name => typeof adapter[name] !== 'function');
-  if (missing.length) throw new ProviderError('adapter-invalid', id + ': adapter lacks ' + missing.join(', '));
-  return adapter;
+  try { return assertAgentAdapter(adapter, id); }
+  catch (error) { throw new ProviderError('adapter-invalid', error.message); }
 }
 
 class ProviderRouter {
@@ -40,7 +39,8 @@ class ProviderRouter {
     if (problems.length) throw new ProviderError('registry-invalid', problems.join('; '));
     if (typeof create !== 'function') throw new ProviderError('router-invalid', 'create must be a function');
     this.list = list;
-    this.flags = flags;
+    this.flags = { ...flags };
+    this.create = create;
     this.adapters = new Map();
     for (const descriptor of registry.enabled(flags, list)) {
       if (!descriptor.adapter) continue; // enabled but without an adapter yet: nothing to run
@@ -53,6 +53,30 @@ class ProviderRouter {
 
   /** Adapters that are enabled and running. */
   active() { return [...this.adapters.values()]; }
+
+  /**
+   * Explicitly enable or disable an experimental provider.
+   * Only opt-in experimental adapters may be toggled at runtime.
+   */
+  async setEnabled(id, enabled) {
+    if (typeof enabled !== 'boolean') throw new ProviderError('provider-flag-invalid', 'enabled must be a boolean');
+    const descriptor = registry.find(id, this.list);
+    if (!descriptor) throw new ProviderError('provider-unknown', '지원하지 않는 에이전트입니다.');
+    if (descriptor.status !== 'experimental' || descriptor.enabledByDefault !== false || !descriptor.adapter)
+      throw new ProviderError('provider-opt-in-not-allowed', '이 공급자는 실험적 선택 활성화를 지원하지 않습니다.');
+    if (enabled) {
+      if (!this.adapters.has(id)) this.adapters.set(id, assertAdapter(this.create(descriptor), id));
+      this.flags[id] = true;
+    } else {
+      const adapter = this.adapters.get(id);
+      if (adapter) {
+        await adapter.dispose();
+        this.adapters.delete(id);
+      }
+      this.flags[id] = false;
+    }
+    return registry.publicView(descriptor, this.flags);
+  }
 
   /** Returns the adapter for an enabled provider, or throws a ProviderError with a stable code. */
   resolve(id) {

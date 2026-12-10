@@ -26,7 +26,7 @@ class AcpTransport {
     child.stdout.on('data', chunk => this._data(chunk));
     child.stdout.on('end', () => this._end());
     child.on('error', error => this._fail(error));
-    child.on('exit', (code, signal) => this._fail(new Error('ACP agent exited (' + (signal || code) + ')')));
+    child.on('close', (code, signal) => this._fail(new Error('ACP agent exited (' + (signal || code) + ')')));
   }
 
   _write(message) {

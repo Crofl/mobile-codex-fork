@@ -14,11 +14,17 @@ test('built-in registry is valid and keeps the 0.4.8 providers enabled as legacy
   assert.equal(registry.find('agy').legacy,true);
 });
 
-test('unimplemented providers never get an adapter; Copilot Free remains opt-in until its bridge is built',()=>{
-  for(const id of ['copilot','mistral','groq','qwen'])
+test('Copilot remains unavailable until billing protection is enforceable while other candidates stay gated',()=>{
+  assert.equal(registry.find('copilot').adapter,null);
+  assert.equal(registry.find('copilot').status,'unavailable');
+  assert.equal(registry.find('copilot').enabledByDefault,false);
+  assert.equal(registry.find('model-api').adapter,'model-api');
+  assert.equal(registry.find('model-api').enabledByDefault,false);
+  for(const id of ['mistral','groq','qwen'])
     assert.equal(registry.find(id).adapter,null,id);
   assert.equal(registry.isEnabled(registry.find('copilot')),false);
-  assert.equal(registry.isEnabled(registry.find('copilot'),{copilot:true}),true);
+  assert.equal(registry.isEnabled(registry.find('copilot'),{copilot:true}),false);
+  assert.equal(registry.isEnabled(registry.find('model-api')),false);
   assert.deepEqual(registry.enabled().map(p=>p.id),['claude','agy']);
   for(const id of ['mistral','groq','qwen'])
     assert.equal(registry.isEnabled(registry.find(id),{[id]:true}),false,id);
@@ -69,10 +75,9 @@ test('publicView exposes status and capability data but no internal notes',()=>{
 });
 
 
-test('provider profile metadata never imposes a fixed account-count cap',()=>{
+test('provider registry never exposes an application-defined profile count cap',()=>{
   for(const provider of registry.PROVIDERS) {
     assert.equal('max' in (provider.profiles||{}),false,provider.id);
-    const view=registry.publicView(provider,{});
-    assert.equal('maxProfiles' in view,false,provider.id);
+    assert.equal('maxProfiles' in registry.publicView(provider,{}),false,provider.id);
   }
 });

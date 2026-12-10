@@ -82,7 +82,7 @@ function settleOnExit(child) {
 }
 
 class CliProvider {
-  constructor(id,{root,host,emit}) {this.id=id;this.root=root;this.host=host;this.emit=emit;this.sessions=new Map();this.setup=null;this.checkedAt=0;this.cap={id,name:id==='agy'?'Antigravity':'Claude Code',state:'unchecked',auth:'unknown',models:[],resume:true,streaming:true,approval:'mobile-mcp',nativeApproval:false};}
+  constructor(id,{root,host,emit}) {this.id=id;this.root=root;this.host=host;this.emit=emit;this.sessions=new Map();this.setup=null;this.checkedAt=0;this.cap={id,name:id==='agy'?'Antigravity':id==='opencode'?'OpenCode':'Claude Code',state:'unchecked',auth:'unknown',models:[],resume:true,streaming:true,approval:'mobile-mcp',nativeApproval:false};}
   async launch(action,config={},key='setup') {
     if(this.disposed)throw new Error('공급자 연결이 종료되었습니다.');
     const dir=path.join(this.root,'work',this.id,key);fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -246,10 +246,16 @@ class CliProvider {
           else throw new Error('현재 메시지에 열 수 있는 이미지가 없습니다.');
           res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));return;
         }
-        if(!turn||turn.signal.aborted)throw new Error('발언이 종료되었습니다.');
-        const {room,member}=turn;
-        if(p.action==='list')result=await this.host('tools',{roomId:room.id,runId:room.runId,mode:room.mode});
-        else {
+        if(p.action==='list') {
+          // ACP clients may initialize MCP servers during session/new, before the first prompt.
+          // OpenCode supplies this scoped context; tool calls still require an active turn below.
+          const context=turn||s.context;
+          if(!context||context.signal?.aborted)throw new Error('발언이 종료되었습니다.');
+          const {room}=context;
+          result=await this.host('tools',{roomId:room.id,runId:room.runId,mode:room.mode});
+        } else {
+          if(!turn||turn.signal.aborted)throw new Error('발언이 종료되었습니다.');
+          const {room,member}=turn;
           // Mode and approval rules live in permission-gate.cjs; approval is asked only for mutating tools.
           const gate=checkToolCall({roomMode:room.mode,approvalMode:member.approvalMode||'ask',providerId:this.id,nativeAutoReview:s.nativeAutoReview,toolName:p.name});
           if(!gate.ok)throw new Error(gate.message);

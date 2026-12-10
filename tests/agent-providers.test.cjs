@@ -155,7 +155,8 @@ test('immediate resend waits for the cancelled CLI and uses a fresh process',{ti
 const configureDownloadUser=engineSource.match(/String configureDownloadUser =\s*([\s\S]+?";)/)[1]
  .match(/"(?:[^"\\]|\\.)*"/g).map(literal=>JSON.parse(literal)).join('')
  .replaceAll('pacman-conf','fixture_pacman_conf').replace('/etc/pacman.conf','./pacman.conf');
-const installPackages=JSON.parse(engineSource.match(/String installPackages = (".*");/)[1]);
+const installPackages=JSON.parse(engineSource.match(/String installPackages = ("(?:[^"\\\\]|\\\\.)*")/)[1])+'>&2';
+assert.ok(engineSource.includes('"copilot".equals(provider) ? "nodejs npm "'));
 const installBootstrap=configureDownloadUser+installPackages+' && ';
 const freshPacmanConfig='[options]\nDownloadUser = alpm\n\n[aur]\nInclude = /etc/pacman.d/mirrorlist\n';
 const configuredPacmanConfig=freshPacmanConfig.replace('alpm','root');
@@ -339,4 +340,55 @@ test('AGY image relay is turn-scoped and cannot expose a project tool in chat mo
  assert.equal((await httpCall(port,token,{action:'call',name:'mobile_read',arguments:{path:'private'}})).code,403);
  controller.abort();await rejected;
  await assert.rejects(call('stale-key'));
+});
+
+
+test('OpenCode ACP can discover the scoped mobile MCP catalog before its first prompt', async t => {
+ const calls=[];
+ const provider=new CliProvider('opencode',{root:'.',host:async(method,args)=>{calls.push({method,args});return {tools:[]};},emit:()=>{}});
+ const token='mcp-startup-test-token';
+ const controller=new AbortController();
+ const s={token,turn:null,context:{room:{id:'room',runId:'turn-startup',mode:'read'},signal:controller.signal}};
+ const server=http.createServer((req,res)=>provider.mcp(s,req,res));
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ t.after(()=>server.close());
+ const port=server.address().port;
+ const listed=await httpCall(port,token,{action:'list'});
+ assert.equal(listed.code,200);
+ assert.deepEqual(calls,[{method:'tools',args:{roomId:'room',runId:'turn-startup',mode:'read'}}]);
+ const premature=await httpCall(port,token,{action:'call',name:'mobile_exec',arguments:{command:'echo should-not-run'}});
+ assert.equal(premature.code,403);
+ assert.equal(calls.length,1);
+});
+
+
+test('OpenCode opt-in and model backend controls have English translations in both packaged catalogs',()=>{
+ const root=path.join(__dirname,'../app/src/main/assets');
+ const ui=fs.readFileSync(path.join(root,'web/agents-ui.js'),'utf8');
+ const models=fs.readFileSync(path.join(root,'web/models-ui.js'),'utf8');
+ const html=fs.readFileSync(path.join(root,'web/index.html'),'utf8');
+ const catalog=JSON.parse(fs.readFileSync(path.join(root,'translations-en.json'),'utf8'));
+ const source=fs.readFileSync(path.join(root,'web/translations.js'),'utf8');
+ const start=source.indexOf('window.MobileCodexEnglish');
+ const open=source.indexOf('{',start),close=source.lastIndexOf('}');
+ const webCatalog=JSON.parse(source.slice(open,close+1));
+ assert.deepEqual(webCatalog,catalog);
+ const keys=[
+  '모델 백엔드 설정','실험 기능 · 비활성화됨','실험 기능 활성화','실험 기능 비활성화',
+  "브라우저에서 로그인하고 필요한 코드를 입력해 주세요. 첫 설정까지 마치면 '로그인 마침'을 눌러 주세요.",
+  '{provider} 로그인'
+ ];
+ for(const key of keys) assert.ok(catalog[key],'Missing English translation: '+key);
+ for(const key of ['실험 기능 · 비활성화됨','실험 기능 활성화','실험 기능 비활성화']) assert.ok(ui.includes(key),'OpenCode UI no longer references translation key: '+key);
+ assert.ok(models.includes('모델 목록 조회'));
+ assert.ok(html.includes('모델 프로필 추가'));
+ assert.ok(html.includes('data-settings-tab=\"models\"'));
+ assert.ok(html.includes('모델 백엔드'));
+ assert.ok(html.includes('Codex · ChatGPT'));
+ assert.doesNotMatch(html,/100\s*프로필|maks\.\s*100\s*profil/i);
+ assert.ok(ui.includes("{id:'opencode', provider:'opencode'"));
+ assert.ok(ui.includes("{id:'model-api', provider:'model-api'"));
+ assert.ok(ui.includes('MODES.filter(m => info.modes.includes(m.id))'),'Invite UI must honor provider-specific mode capabilities');
+ assert.ok(ui.includes('브라우저에서 로그인하고 필요한 코드를 입력해 주세요.'));
+ assert.ok(ui.includes('로그인 마침'));
 });

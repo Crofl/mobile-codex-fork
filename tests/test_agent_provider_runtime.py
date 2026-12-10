@@ -309,5 +309,106 @@ sys.exit(runtime['terminal']([sys.executable, '-c', sys.argv[2]], dict(os.enviro
         self.assertEqual([row['remainingPercent'] for row in signed_in['usage']], [60.0])
         self.assertEqual(signed_out['usage'], [])
 
+    def test_opencode_runtime_uses_an_isolated_home_and_official_cli_path(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(runtime.Path, 'mkdir'), patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod'), patch.object(runtime, 'write_json') as write:
+            env = runtime.environment('opencode')
+            self.assertIn('/root/mobile-codex/opencode', env['HOME'])
+            self.assertIn('.opencode/bin', env['PATH'])
+            self.assertEqual(env['BROWSER'], '/workspace/open-browser')
+            self.assertIn('XDG_CONFIG_HOME', env)
+            config = write.call_args.args[1]
+            self.assertEqual(config['update'], 'disable')
+            policy = config['permissions']
+            self.assertEqual(policy, [
+                {'action': '*', 'resource': '*', 'effect': 'deny'},
+                {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
+            ])
+
+    def test_opencode_probe_requires_structured_auth_and_lists_models(self):
+        outputs = [
+            (0, '2.0.0', ''),
+            (0, '[{"provider":"openai","type":"oauth"}]', ''),
+            (0, 'openai/gpt-5\nanthropic/claude-sonnet-4-5\n', ''),
+        ]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'ready')
+        self.assertEqual(result['auth'], 'signed_in')
+        self.assertEqual([model['id'] for model in result['models']], ['openai/gpt-5', 'anthropic/claude-sonnet-4-5'])
+
+    def test_opencode_probe_does_not_infer_login_from_invalid_auth_output(self):
+        outputs = [(0, '2.0.0', ''), (0, 'not-json', ''), (0, 'openai/gpt-5\n', '')]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'unverified')
+        self.assertEqual(result['auth'], 'unknown')
+
+    def test_opencode_probe_treats_known_empty_auth_collections_as_signed_out(self):
+        for auth_output in ('{"providers":[]}', '{"auth":{}}', '[]'):
+            with self.subTest(auth_output=auth_output):
+                outputs = [(0, '2.0.0', ''), (0, auth_output, ''), (0, 'openai/gpt-5\n', '')]
+                with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+                    result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+                self.assertEqual(result['state'], 'login_required')
+                self.assertEqual(result['auth'], 'signed_out')
+
+    def test_opencode_cannot_use_generic_cli_run_arguments(self):
+        with self.assertRaisesRegex(ValueError, 'must use the ACP transport'):
+            runtime.arguments('opencode', '/usr/bin/opencode', {'model': 'openai/gpt-5'})
+
+    def test_opencode_probe_treats_unknown_nonempty_auth_object_as_unverified(self):
+        outputs = [(0, '2.0.0', ''), (0, '{"unexpected":"value"}', ''), (0, 'openai/gpt-5\n', '')]
+        with patch.object(runtime.Path, 'is_file', return_value=True), patch.object(runtime, 'capture', side_effect=outputs):
+            result = runtime.opencode_probe('/root/.opencode/bin/opencode', {'PATH': '/bin'})
+        self.assertEqual(result['state'], 'unverified')
+        self.assertEqual(result['auth'], 'unknown')
+
+
+
+
+    def test_copilot_acp_arguments_use_documented_mobile_tool_allowlist(self):
+        args = runtime.copilot_acp_arguments('/root/.copilot-cli/node_modules/.bin/copilot')
+        self.assertEqual(args[:3], ['/root/.copilot-cli/node_modules/.bin/copilot', '--acp', '--stdio'])
+        self.assertEqual(len(args), 4)
+        self.assertTrue(args[3].startswith('--available-tools='))
+        tools = set(args[3].split('=', 1)[1].split(','))
+        self.assertEqual(tools, {
+            'mobile-mobile_list', 'mobile-mobile_search', 'mobile-mobile_read', 'mobile-mobile_write', 'mobile-mobile_create',
+            'mobile-mobile_mkdir', 'mobile-mobile_rename', 'mobile-mobile_move', 'mobile-mobile_delete',
+            'mobile-mobile_phone_status', 'mobile-mobile_phone_apps', 'mobile-mobile_phone_screen', 'mobile-mobile_phone_action',
+        })
+        self.assertFalse(any('deny-tool' in arg or 'allow-tool' in arg or 'allow-all' in arg for arg in args))
+        with self.assertRaises(ValueError):
+            runtime.copilot_acp_arguments('copilot')
+        with self.assertRaises(ValueError):
+            runtime.copilot_acp_arguments('/tmp/copilot' + chr(0) + 'bad')
+
+    def test_copilot_probe_uses_only_login_marker_and_never_parses_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {'COPILOT_HOME': directory}
+            binary = Path(directory) / 'copilot'
+            binary.write_text('#!/bin/sh', encoding='utf-8')
+            with patch.object(runtime, 'capture', return_value=(0, '1.2.3', '')):
+                signed_out = runtime.copilot_probe(str(binary), env)
+                self.assertEqual((signed_out['state'], signed_out['auth']), ('login_required', 'signed_out'))
+                Path(directory, '.mobile-codex-login-ok').write_text('ok', encoding='utf-8')
+                ready = runtime.copilot_probe(str(binary), env)
+                self.assertEqual((ready['state'], ready['auth']), ('ready', 'signed_in'))
+                self.assertEqual(ready['models'][0]['id'], 'account-default')
+                self.assertFalse(ready['usageAvailable'])
+
+    def test_copilot_environment_isolated_and_ignores_inherited_tokens(self):
+        inherited = {'GH_TOKEN': 'must-not-leak', 'GITHUB_TOKEN': 'also-secret',
+                     'COPILOT_GITHUB_TOKEN': 'other-account', 'COPILOT_PROVIDER_API_KEY': 'byok-secret'}
+        with (patch.dict(os.environ, inherited, clear=False), patch.object(runtime.Path, 'mkdir'),
+              patch.object(runtime.Path, 'write_text'), patch.object(runtime.Path, 'chmod')):
+            env = runtime.environment('copilot')
+        self.assertEqual(Path(env['HOME']).name, 'copilot')
+        self.assertEqual(env['COPILOT_AUTO_UPDATE'], 'false')
+        self.assertEqual(env['COPILOT_HOME'], str(Path(env['HOME']) / '.copilot'))
+        for key in inherited:
+            self.assertNotIn(key, env)
+
+
 if __name__ == '__main__':
     unittest.main()

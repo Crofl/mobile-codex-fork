@@ -23,7 +23,7 @@ import static dev.mobilecodex.app.core.Json.*;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 29, application = Application.class)
+@Config(sdk = 31, application = Application.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class EngineOfflineSessionTest {
     private Context context;

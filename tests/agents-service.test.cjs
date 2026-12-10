@@ -17,8 +17,19 @@ const fakeCli={
   out({type:'result',subtype:'success',result:'echo:'+prompt.length,session_id:'native-1'});
  });`,
  hang:`process.stdin.resume();`,
+ approvalReject:String.raw`require('node:readline').createInterface({input:process.stdin}).once('line',()=>{
+  const fs=require('node:fs'),http=require('node:http');
+  const config=JSON.parse(fs.readFileSync('run.json','utf8'));
+  const body=JSON.stringify({action:'call',name:'mobile_write',arguments:{path:'rejected.txt',content:'x'}});
+  const request=http.request({host:'127.0.0.1',port:config.mcp.port,path:'/',method:'POST',
+   headers:{Authorization:'Bearer '+config.mcp.token,'Content-Type':'application/json'}},response=>{
+    response.resume();response.on('end',()=>process.stdout.write(JSON.stringify({kind:'runtime-error',message:'permission rejected'})+'\n'));
+   });
+  request.on('error',error=>process.stdout.write(JSON.stringify({kind:'runtime-error',message:error.message})+'\n'));
+  request.end(body);
+ });`,
 };
-function start(t,runScript='run'){
+function start(t,runScript='run',approve=true){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'agents-service-'));
  const child=spawn(process.execPath,[service,root],{stdio:['pipe','pipe','pipe']});
  const callbacks=new Map(),events=[],hosts=[],waiters=new Set();let seq=0;
@@ -28,7 +39,7 @@ function start(t,runScript='run'){
   const m=JSON.parse(raw);
   if(m.method==='host.launch'){hosts.push(m);const action=m.params.action==='run'?runScript:m.params.action;
    write({id:m.id,result:{argv:[process.execPath,'-e',fakeCli[action]||`console.log(JSON.stringify({kind:'output',text:String(process.pid)}));process.stdin.resume();`]}});}
-  else if(m.method?.startsWith('host.')){hosts.push(m);write({id:m.id,result:{}});}
+  else if(m.method?.startsWith('host.')){hosts.push(m);write({id:m.id,result:m.method==='host.approve'?{allow:approve}:{}});}
   else if(m.method){events.push(m);for(const wake of waiters)wake();}
   else if(callbacks.has(m.id)){const c=callbacks.get(m.id);callbacks.delete(m.id);m.error?c.reject(new Error(m.error.message)):c.resolve(m.result);}
  });
@@ -38,7 +49,7 @@ function start(t,runScript='run'){
   if(child.exitCode===null){const exit=once(child,'exit');call('agents.shutdown').catch(()=>{});await Promise.race([exit,new Promise(r=>setTimeout(r,3000))]);if(child.exitCode===null)child.kill();}
   fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
  });
- return {child,call,events,hosts,waitEvent};
+ return {child,call,events,hosts,waitEvent,root};
 }
 test('a widget refresh checks only its requested provider',{timeout:20000},async t=>{
  const s=start(t);
@@ -59,6 +70,17 @@ test('an agent turn streams deltas, then reports its native session',{timeout:20
  await assert.rejects(s.call('agents.run',{runId:'run-2',sessionId:'local-1',provider:'codex',prompt:'x'}),/지원하지 않는 에이전트/);
  await assert.rejects(s.call('rooms.list'),/지원하지 않는/);
 });
+test('a rejected tool approval fails the provider turn without pre-cancelling task state',{timeout:20000},async t=>{
+ const s=start(t,'approvalReject',false);
+ await s.call('agents.run',{runId:'run-approval',sessionId:'local-approval',memberId:'claude',provider:'claude',model:'m1',mode:'write',prompt:'write a file'});
+ const done=await s.waitEvent(e=>e.method==='agents.event'&&e.params.runId==='run-approval'&&e.params.kind==='error');
+ assert.match(done.params.message,/permission rejected/);
+ const saved=JSON.parse(fs.readFileSync(path.join(s.root,'agent-tasks','tasks.json'),'utf8'));
+ const task=saved.tasks.find(item=>item.runId==='run-approval');
+ assert.equal(task.state,'failed');
+ assert.ok(!s.events.some(e=>e.params?.runId==='run-approval'&&e.params?.state==='cancelled'));
+});
+
 test('stopping a running agent ends its turn as interrupted',{timeout:20000},async t=>{
  const s=start(t,'hang');
  await s.call('agents.run',{runId:'run-1',sessionId:'local-1',memberId:'gemini',provider:'agy',model:'m1',mode:'chat',prompt:'hello'});
@@ -74,4 +96,23 @@ test('real service shutdown closes an installed-provider setup subprocess',{time
  assert.doesNotThrow(()=>process.kill(pid,0));
  const exit=once(s.child,'exit');await s.call('agents.shutdown');await exit;
  assert.throws(()=>process.kill(pid,0));assert.equal(s.child.exitCode,0);
+});
+
+test('OpenCode stays absent until explicit opt-in, then joins and can be disabled', {timeout:20000}, async t => {
+ const s=start(t);
+ const initial=await s.call('agents.providers');
+ assert.equal(initial.registry.find(p=>p.id==='opencode').enabled,false);
+ assert.ok(!initial.providers.some(p=>p.id==='opencode'));
+ await assert.rejects(s.call('agents.provider.enable',{provider:'unknown',enabled:true}),/허용되지 않는 공급자/);
+ const enabled=await s.call('agents.provider.enable',{provider:'opencode',enabled:true});
+ assert.equal(enabled.provider.id,'opencode');
+ assert.equal(enabled.provider.enabled,true);
+ const active=await s.call('agents.providers');
+ assert.equal(active.registry.find(p=>p.id==='opencode').enabled,true);
+ assert.ok(active.providers.some(p=>p.id==='opencode'));
+ const disabled=await s.call('agents.provider.enable',{provider:'opencode',enabled:false});
+ assert.equal(disabled.provider.enabled,false);
+ const after=await s.call('agents.providers');
+ assert.equal(after.registry.find(p=>p.id==='opencode').enabled,false);
+ assert.ok(!after.providers.some(p=>p.id==='opencode'));
 });

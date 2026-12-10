@@ -17,14 +17,12 @@ const SECRET_KEY = /token|secret|password|api[_-]?key|credential|cookie/i;
 const KNOWN_KEYS = Object.freeze(['id', 'displayName', 'adapter', 'executable', 'status', 'enabledByDefault', 'legacy',
   'profiles', 'capabilities', 'docs', 'verifiedFreeOn', 'note']);
 
-/** Providers known to the app. Adapters are attached by id in provider-router.cjs.
- * Profile support is a capability flag only; this registry never imposes an account-count cap.
- */
+/** Providers known to the app. Adapters are attached by id in provider-router.cjs. */
 const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'claude', displayName: 'Claude Code', adapter: 'cli', executable: 'claude',
     status: 'experimental', enabledByDefault: true, legacy: true,
-    profiles: Object.freeze({ supported: false }),
+    profiles: Object.freeze({ supported: true }),
     capabilities: Object.freeze({ modelListing: true, resume: true, streaming: true, nativeAutoReview: true, usage: false,
       approvalModes: Object.freeze(['ask', 'allow-all', 'auto-review']) }),
     docs: 'https://docs.claude.com/en/docs/claude-code/overview', verifiedFreeOn: null,
@@ -33,24 +31,43 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'agy', displayName: 'Antigravity (Gemini)', adapter: 'cli', executable: 'agy',
     status: 'experimental', enabledByDefault: true, legacy: true,
-    profiles: Object.freeze({ supported: false }),
+    profiles: Object.freeze({ supported: true }),
     capabilities: Object.freeze({ modelListing: true, resume: true, streaming: true, nativeAutoReview: false, usage: false,
       approvalModes: Object.freeze(['ask', 'allow-all']) }),
     docs: null, verifiedFreeOn: null,
     note: 'Shipped in 0.4.8. Multi-account use is blocked until the Google terms are verified.',
   }),
   Object.freeze({
+    id: 'opencode', displayName: 'OpenCode', adapter: 'acp', executable: 'opencode',
+    status: 'experimental', enabledByDefault: false, legacy: false,
+    profiles: Object.freeze({ supported: true }),
+    capabilities: Object.freeze({ modelListing: true, resume: true, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask', 'allow-all']) }),
+    docs: 'https://opencode.ai/docs/cli/acp/', verifiedFreeOn: null,
+    note: 'ACP adapter implemented but opt-in only until the official ARM64 CLI is verified inside Android PRoot and the mobile permission bridge passes device acceptance.',
+  }),
+  Object.freeze({
     id: 'copilot', displayName: 'GitHub Copilot', adapter: null, executable: 'copilot',
-    status: 'verified-free', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ supported: false }),
-    capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
-    docs: 'https://docs.github.com/en/copilot/get-started/cli-quickstart', verifiedFreeOn: '2026-12-08',
-    note: 'Official Copilot CLI supports programmatic agent mode on Free with limited included AI credits. App adapter and mobile MCP permission bridge are not implemented; never enable paid overage or paid fallback.',
+    status: 'unavailable', enabledByDefault: false, legacy: false,
+    profiles: Object.freeze({ supported: true }),
+    capabilities: Object.freeze({ modelListing: false, resume: true, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask']) }),
+    docs: 'https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server', verifiedFreeOn: null,
+    note: 'ACP adapter source exists, but remains unavailable: the CLI does not provide a hard guarantee against paid overage, and the app cannot verify a Free-only plan or account-level $0 overage hard stop. Keep disabled until that billing guard is enforceable.',
+  }),
+  Object.freeze({
+    id: 'model-api', displayName: 'Model API', adapter: 'model-api', executable: null,
+    status: 'experimental', enabledByDefault: false, legacy: false,
+    profiles: Object.freeze({ supported: true }),
+    capabilities: Object.freeze({ modelListing: true, resume: false, streaming: true, nativeAutoReview: false, usage: false,
+      approvalModes: Object.freeze(['ask']) }),
+    docs: null, verifiedFreeOn: null,
+    note: 'Chat-only adapter for explicitly configured API-key and Ollama model profiles. Every turn requires Android approval because provider usage may incur charges. No project tools, quota rotation, or paid fallback.',
   }),
   Object.freeze({
     id: 'mistral', displayName: 'Mistral', adapter: null, executable: null,
     status: 'planned', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ supported: false }),
+    profiles: Object.freeze({ supported: true }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: null, verifiedFreeOn: null,
     note: 'Candidate. The free agent path is not verified.',
@@ -58,7 +75,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'groq', displayName: 'Groq', adapter: null, executable: null,
     status: 'planned', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ supported: false }),
+    profiles: Object.freeze({ supported: true }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: null, verifiedFreeOn: null,
     note: 'An API free tier alone is not an agent CLI. No official agent path is verified.',
@@ -66,7 +83,7 @@ const PROVIDERS = Object.freeze([
   Object.freeze({
     id: 'qwen', displayName: 'Qwen Code', adapter: null, executable: null,
     status: 'unavailable', enabledByDefault: false, legacy: false,
-    profiles: Object.freeze({ supported: false }),
+    profiles: Object.freeze({ supported: true }),
     capabilities: Object.freeze({ modelListing: false, resume: false, streaming: false, nativeAutoReview: false, usage: false, approvalModes: Object.freeze(['ask']) }),
     docs: 'https://github.com/QwenLM/qwen-code', verifiedFreeOn: null,
     note: 'No current official free agent entitlement has been verified for this integration; keep disabled.',

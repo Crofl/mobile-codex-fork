@@ -15,10 +15,29 @@ final class AccountProfiles {
     private static final String AUTH = "auth.json";
     private static final String ADD_LOGIN_MARKER = ".add-login.json";
     private static final String SWITCH_MARKER = ".switch.json";
-    private static final String SWITCH_BACKUP = ".switch-auth-backup";
+    interface SecretStore {
+        String put(String name, String value) throws IOException;
+        String get(String reference) throws IOException;
+        boolean contains(String reference) throws IOException;
+        void delete(String reference) throws IOException;
+    }
+    private static final class VaultStore implements SecretStore {
+        private final SecretVault vault;
+        VaultStore(SecretVault vault) { this.vault = vault; }
+        public String put(String name, String value) throws IOException { return vault.put(name, value); }
+        public String get(String reference) throws IOException { return vault.get(reference); }
+        public boolean contains(String reference) throws IOException { return vault.contains(reference); }
+        public void delete(String reference) throws IOException { vault.delete(reference); }
+    }
     private final File liveAuth, root, profilesRoot, activeFile;
+    private final SecretStore secrets;
 
     AccountProfiles(File codexHome, File filesDir) throws IOException {
+        this(codexHome, filesDir, new VaultStore(new SecretVault(filesDir)));
+    }
+
+    AccountProfiles(File codexHome, File filesDir, SecretStore secrets) throws IOException {
+        this.secrets = Objects.requireNonNull(secrets);
         liveAuth = child(codexHome, AUTH);
         root = child(filesDir, "account-profiles");
         profilesRoot = child(root, "profiles");
@@ -26,6 +45,7 @@ final class AccountProfiles {
         ensureDirectory(profilesRoot);
         recoverInterruptedSwitch();
         recoverInterruptedAddLogin();
+        migrateLegacyProfiles();
         restoreActiveIfMissing(activeKey());
     }
 
@@ -46,7 +66,7 @@ final class AccountProfiles {
     boolean needsIsolatedRelogin() {
         String key = activeKey();
         return !key.isEmpty() && readMetadata(new File(profilesRoot, key)).optBoolean("needsLogin", false)
-            && (hasSavedLogin() || savedAuthForMissingLive(key) != null);
+            && (hasSavedLogin() || hasSavedAuthSnapshot(key));
     }
 
     JSONArray list() {
@@ -56,8 +76,9 @@ final class AccountProfiles {
         if (entries == null) return result;
         Arrays.sort(entries, Comparator.comparing(File::getName));
         for (File directory : entries) {
-            if (!validKey(directory.getName()) || !new File(directory, AUTH).isFile()) continue;
+            if (!validKey(directory.getName())) continue;
             JSONObject metadata = readMetadata(directory);
+            try { if (!secrets.contains(metadata.optString("secretRef"))) continue; } catch (IOException unavailable) { continue; }
             result.put(obj("key", directory.getName(),
                 "email", metadata.optString("email"),
                 "planType", metadata.optString("planType"),
@@ -104,15 +125,20 @@ final class AccountProfiles {
         String key = matching.isEmpty() ? uniqueKey(identity) : matching;
         File directory = profileDirectory(key);
         ensureDirectory(directory);
-        copyAtomic(source, new File(directory, AUTH));
-        JSONObject metadata = obj("email", identity.email,
+        String previousSecretRef = readMetadata(directory).optString("secretRef");
+        String secretRef = secrets.put("codex-profile:" + key + ":" + UUID.randomUUID(),
+            new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
+        JSONObject metadata = obj("schemaVersion", 1, "email", identity.email,
             "planType", identity.planType,
             "accountId", identity.accountId,
             "subject", identity.subject,
+            "secretRef", secretRef,
             "needsLogin", false,
             "updatedAt", System.currentTimeMillis());
-        writeAtomic(new File(directory, "profile.json"), metadata.toString());
+        try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
+        catch (IOException error) { secrets.delete(secretRef); throw error; }
         if (activate) writeAtomic(activeFile, key + "\n");
+        if (!previousSecretRef.isBlank() && !previousSecretRef.equals(secretRef)) secrets.delete(previousSecretRef);
         return publicProfile(key, metadata, activate && key.equals(activeKey()));
     }
 
@@ -212,16 +238,21 @@ final class AccountProfiles {
         key = requireKey(key);
         String previous = activeKey();
         if (key.equals(previous)) return;
-        File source = new File(profileDirectory(key), AUTH);
-        if (!source.isFile()) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
-        File marker = child(root, SWITCH_MARKER), backup = child(root, SWITCH_BACKUP);
+        JSONObject target = readMetadata(profileDirectory(key));
+        if (target.optString("secretRef").isBlank() || !secrets.contains(target.optString("secretRef")))
+            throw new IOException(t("저장된 계정을 찾지 못했습니다."));
+        File marker = child(root, SWITCH_MARKER);
         if (marker.isFile()) throw new IOException(t("다른 계정 전환이 진행 중입니다."));
-        if (liveAuth.isFile()) copyAtomic(liveAuth, backup); else Files.deleteIfExists(backup.toPath());
-        writeAtomic(marker, obj("previousKey", previous, "targetKey", key).toString());
-        try { copyAtomic(source, liveAuth); }
-        catch (Exception error) {
-            if (backup.isFile()) copyAtomic(backup, liveAuth); else Files.deleteIfExists(liveAuth.toPath());
-            Files.deleteIfExists(marker.toPath()); Files.deleteIfExists(backup.toPath());
+        String backupRef = liveAuth.isFile()
+            ? secrets.put("codex-switch-backup:" + UUID.randomUUID(), new String(Files.readAllBytes(liveAuth.toPath()), StandardCharsets.UTF_8))
+            : "";
+        try {
+            writeAtomic(marker, obj("previousKey", previous, "targetKey", key, "backupRef", backupRef).toString());
+            restoreProfileAuth(key);
+        } catch (Exception error) {
+            if (!backupRef.isBlank()) restoreSecretToLive(backupRef); else Files.deleteIfExists(liveAuth.toPath());
+            Files.deleteIfExists(marker.toPath());
+            if (!backupRef.isBlank()) secrets.delete(backupRef);
             throw error instanceof IOException value ? value : new IOException(t("계정을 전환하지 못했습니다."), error);
         }
     }
@@ -235,31 +266,26 @@ final class AccountProfiles {
         catch (Exception error) { throw new IOException(t("계정 전환 상태를 저장하지 못했습니다."), error); }
         writeAtomic(marker, state.toString());
         writeAtomic(activeFile, key + "\n");
-        Files.deleteIfExists(child(root, SWITCH_BACKUP).toPath());
+        String backupRef = state.optString("backupRef");
+        if (!backupRef.isBlank()) secrets.delete(backupRef);
         Files.deleteIfExists(marker.toPath());
     }
 
     void rollbackStagedSwitch() throws IOException {
         File marker = child(root, SWITCH_MARKER);
         if (!marker.isFile()) return;
-        File backup = child(root, SWITCH_BACKUP);
-        if (backup.isFile()) copyAtomic(backup, liveAuth); else Files.deleteIfExists(liveAuth.toPath());
-        Files.deleteIfExists(backup.toPath()); Files.deleteIfExists(marker.toPath());
+        JSONObject state = readJson(marker);
+        String backupRef = state.optString("backupRef");
+        if (!backupRef.isBlank()) restoreSecretToLive(backupRef); else Files.deleteIfExists(liveAuth.toPath());
+        if (!backupRef.isBlank()) secrets.delete(backupRef);
+        Files.deleteIfExists(marker.toPath());
     }
 
     void switchTo(String key) throws IOException {
-        File source = new File(profileDirectory(requireKey(key)), AUTH);
-        if (!source.isFile()) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
-        File backup = child(root, ".live-auth-backup");
-        if (liveAuth.isFile()) copyAtomic(liveAuth, backup); else Files.deleteIfExists(backup.toPath());
-        try {
-            copyAtomic(source, liveAuth);
-            writeAtomic(activeFile, key + "\n");
-            Files.deleteIfExists(backup.toPath());
-        } catch (Exception error) {
-            if (backup.isFile()) copyAtomic(backup, liveAuth);
-            throw error instanceof IOException value ? value : new IOException(t("계정을 전환하지 못했습니다."), error);
-        } finally { Files.deleteIfExists(backup.toPath()); }
+        key = requireKey(key);
+        if (key.equals(activeKey())) return;
+        stageSwitch(key);
+        commitStagedSwitch(key);
     }
 
     JSONObject delete(String key) throws IOException {
@@ -269,6 +295,8 @@ final class AccountProfiles {
         if (!directory.isDirectory()) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
         JSONObject metadata = readMetadata(directory);
         removeTree(directory);
+        String secretRef = metadata.optString("secretRef");
+        if (!secretRef.isBlank()) secrets.delete(secretRef);
         return publicProfile(key, metadata, false);
     }
 
@@ -285,35 +313,97 @@ final class AccountProfiles {
     void removeActiveProfile() throws IOException {
         String key = activeKey();
         Files.deleteIfExists(activeFile.toPath());
-        if (!key.isEmpty()) removeTree(profileDirectory(key));
+        if (!key.isEmpty()) {
+            File directory = profileDirectory(key);
+            String secretRef = readMetadata(directory).optString("secretRef");
+            removeTree(directory);
+            if (!secretRef.isBlank()) secrets.delete(secretRef);
+        }
     }
 
-    private File savedAuthForMissingLive(String key) {
-        if (key.isEmpty() || !Files.notExists(liveAuth.toPath(), LinkOption.NOFOLLOW_LINKS)) return null;
+    private boolean hasSavedAuthSnapshot(String key) {
+        if (!validKey(key)) return false;
         File directory = new File(profilesRoot, key);
-        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return null;
-        File source = new File(directory, AUTH);
-        return Files.isRegularFile(source.toPath(), LinkOption.NOFOLLOW_LINKS) ? source : null;
+        if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return false;
+        String secretRef = readMetadata(directory).optString("secretRef");
+        try { return !secretRef.isBlank() && secrets.contains(secretRef); }
+        catch (IOException ignored) { return false; }
     }
 
     private boolean restoreActiveIfMissing(String key) throws IOException {
-        File source = savedAuthForMissingLive(key);
-        if (source == null) return false;
-        copyAtomic(source, liveAuth);
+        if (key.isEmpty() || !Files.notExists(liveAuth.toPath(), LinkOption.NOFOLLOW_LINKS) || !hasSavedAuthSnapshot(key)) return false;
+        restoreProfileAuth(key);
         return true;
+    }
+
+    private void restoreProfileAuth(String key) throws IOException {
+        JSONObject metadata = readMetadata(profileDirectory(requireKey(key)));
+        String secretRef = metadata.optString("secretRef");
+        if (secretRef.isBlank()) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
+        String auth = secrets.get(secretRef);
+        if (auth == null) throw new IOException(t("저장된 계정을 찾지 못했습니다."));
+        writeAtomic(liveAuth, auth);
+    }
+
+    private void restoreSecretToLive(String reference) throws IOException {
+        String auth = secrets.get(reference);
+        if (auth == null) throw new IOException(t("계정 전환 복구 정보를 찾지 못했습니다."));
+        writeAtomic(liveAuth, auth);
     }
 
     private void recoverInterruptedSwitch() throws IOException {
         File marker = child(root, SWITCH_MARKER);
         if (!marker.isFile()) return;
         JSONObject state = readJson(marker);
-        File backup = child(root, SWITCH_BACKUP);
+        String backupRef = state.optString("backupRef");
         if ("committing".equals(state.optString("phase")) && state.optString("targetKey").equals(activeKey())) {
-            Files.deleteIfExists(backup.toPath()); Files.deleteIfExists(marker.toPath());
+            if (!backupRef.isBlank()) secrets.delete(backupRef);
+            Files.deleteIfExists(marker.toPath());
             return;
         }
-        if (backup.isFile()) copyAtomic(backup, liveAuth);
-        Files.deleteIfExists(backup.toPath()); Files.deleteIfExists(marker.toPath());
+        if (!backupRef.isBlank()) restoreSecretToLive(backupRef);
+        else Files.deleteIfExists(liveAuth.toPath());
+        if (!backupRef.isBlank()) secrets.delete(backupRef);
+        Files.deleteIfExists(marker.toPath());
+    }
+
+    /** Migrate legacy plaintext snapshots once, then remove the old files. */
+    private void migrateLegacyProfiles() throws IOException {
+        File[] directories = profilesRoot.listFiles();
+        if (directories == null) return;
+        for (File directory : directories) {
+            String key = directory.getName();
+            if (!directory.isDirectory() || !validKey(key)) continue;
+            File legacyAuth = new File(directory, AUTH);
+            JSONObject metadata = readMetadata(directory);
+            String existingRef = metadata.optString("secretRef");
+            if (!existingRef.isBlank() && secrets.contains(existingRef)) {
+                Files.deleteIfExists(legacyAuth.toPath());
+                continue;
+            }
+            if (!legacyAuth.isFile()) continue;
+            JSONObject auth = readJson(legacyAuth);
+            Identity identity = identity(auth, new JSONObject());
+            if (!identity.hasAuth) continue;
+            String secretRef = secrets.put("codex-profile:" + key + ":migration:" + UUID.randomUUID(),
+                new String(Files.readAllBytes(legacyAuth.toPath()), StandardCharsets.UTF_8));
+            try {
+                metadata.put("schemaVersion", 1);
+                if (metadata.optString("email").isBlank()) metadata.put("email", identity.email);
+                if (metadata.optString("planType").isBlank()) metadata.put("planType", identity.planType);
+                if (metadata.optString("accountId").isBlank()) metadata.put("accountId", identity.accountId);
+                if (metadata.optString("subject").isBlank()) metadata.put("subject", identity.subject);
+                metadata.put("secretRef", secretRef);
+                if (!metadata.has("needsLogin")) metadata.put("needsLogin", false);
+                metadata.put("updatedAt", System.currentTimeMillis());
+            } catch (Exception error) {
+                secrets.delete(secretRef);
+                throw new IOException(t("저장된 계정 정보를 마이그레이션하지 못했습니다."), error);
+            }
+            try { writeAtomic(new File(directory, "profile.json"), metadata.toString()); }
+            catch (IOException error) { secrets.delete(secretRef); throw error; }
+            Files.deleteIfExists(legacyAuth.toPath());
+        }
     }
 
     private void recoverInterruptedAddLogin() throws IOException {

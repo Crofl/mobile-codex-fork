@@ -26,7 +26,7 @@ import static dev.mobilecodex.app.core.Json.obj;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 29, application = Application.class)
+@Config(sdk = 31, application = Application.class)
 public class EngineAccountRestoreTest {
     private Context context;
     private Engine engine;

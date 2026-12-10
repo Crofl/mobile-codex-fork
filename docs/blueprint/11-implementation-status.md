@@ -1,0 +1,62 @@
+# Implementation Status — 2026-12-09
+
+This is a living implementation ledger. The blueprint remains normative; this file records source progress and does not waive any phase acceptance gate.
+
+## Current branch
+- Repository: `Crofl/mobile-codex-fork`
+- Branch: `feature/agentic-acp-integration`
+- Pull request: #3 (draft; CI and device acceptance pending)
+- Device target: Samsung Galaxy A71, ARM64, Android 10+
+- Policy: finish the planned source implementation and automated verification before the next device-install round. Device acceptance remains mandatory before release.
+
+## Implemented in source
+
+| Area | Current state | Evidence / limitation |
+|---|---|---|
+| OpenCode ACP | Experimental integration wired into Android host, provider router, session lifecycle, streaming, cancellation and mobile MCP bridge | Still needs real PRoot/ARM64 and A71 acceptance |
+| English locale for OpenCode and Model API controls | Remaining account setup, experimental-state and model-backend labels translated in both packaged catalogs | Added catalog-parity and account-control translation regression tests; device language switching still needs final acceptance |
+| Copilot CLI ACP | Source adapter implemented but provider registration remains unavailable, official npm package installation, official OAuth device-code login, isolated `COPILOT_HOME`, ACP launch, non-inference `/usage` health probe and mobile MCP permission bridge | ACP is public preview; adapter source remains unavailable until Free-only entitlement and hard no-overage controls are enforceable; CLI/runtime compatibility and OAuth storage behavior are not device-verified |
+| Copilot tool boundary | Official ACP `--available-tools` allowlist restricted to Android-hosted MCP tool names; native Copilot tools are excluded; requests without an explicit allow option are rejected before an Android approval prompt | Must validate exact runtime flag semantics and ACP tool behavior against a pinned CLI version/device acceptance |
+| Shared foundations | Versioned agent/model contracts, adapter lifecycle validation, Android Keystore AES-GCM credential vault, secret-reference profile metadata and explicit approval-decision validation | Full contract migration across legacy agents and end-to-end secret-redaction regression still pending |
+| Agentic task recovery | Persistent state transitions, approval/session/tool event metadata, crash recovery classification, task history UI, no automatic replay or prompt/delta persistence; agent file-write before-images are linked to task IDs and task history now previews and safely restores eligible snapshots after explicit confirmation | Remote-session resume action, whole-workspace shell-command snapshots and end-to-end device acceptance remain incomplete |
+| Model backends | Gemini, Groq, OpenRouter, Ollama and generic OpenAI-compatible model catalog/chat adapters; Models settings UI; chat-only Model API agent with per-turn approval; encrypted-key profiles can be enabled/disabled without deleting credentials; no application-defined profile-count cap | OpenCode Zen remains managed by official OpenCode auth; usage/free-tier status is not inferred; API model capability metadata remains unknown unless supplied by the provider |
+| Provider registry/UI | Copilot is `unavailable` and cannot be enabled until a hard no-overage control is enforceable; Model API agent is enabled only after an explicitly configured backend profile is added; account and invite UI surfaces added | No Copilot multi-profile support claimed |
+| Codex profiles | No application-defined maximum; saved OAuth snapshots and switch-recovery backups now use Android Keystore AES-GCM; only the active runtime `auth.json` remains plaintext in app-private storage for the official CLI | Robolectric regression and real Android Keystore acceptance still required |
+
+## Not yet implemented or not yet verified
+
+- Formal capability negotiation and schema migration across every legacy agent/provider.
+- OpenCode Zen model catalog through official agent runtime; API model usage/pricing metadata and quota reporting.
+- Unified provider-specific account profile manager beyond existing Codex profile support; Model API profiles are managed separately but CLI multi-profile isolation is not implemented.
+- Copilot multi-profile separation; the current integration deliberately exposes one isolated CLI home.
+- Workspace/editor/Git/terminal feature parity audit and remaining UX work.
+- Whole-workspace snapshots for shell-command side effects, remote-session resume UI and end-to-end interrupted-task recovery acceptance.
+- Custom updater end-to-end signature, checksum, compatibility and rollback acceptance.
+- Release signing key and signed production APK.
+- Galaxy A71 acceptance for OpenCode, Copilot, existing Codex and Antigravity regression.
+
+## Security and billing notes
+
+- No quota rotation, token scraping, credential copying, automatic account switching, hidden paid fallback, or auto-recharge.
+- Copilot Free/paid access and AI-credit limits are account- and time-dependent. The CLI session credit cap is a soft limit, not a hard billing stop. The app cannot verify the account's Free-only entitlement or account-level $0 overage hard stop, so the provider remains unavailable. The app does not infer free access from CLI installation or usage.
+- Copilot CLI may use an OS keychain or a plaintext config fallback on Linux. The isolated home is app-private, but Android Keystore-backed encryption has not been proven for this CLI credential store. Keep the provider unavailable and do not describe the CLI token as Keystore-encrypted.
+- ACP Copilot support is documented as public preview and may change.
+
+## Next implementation sequence
+
+1. Close shared contracts and security foundations.
+2. Complete the model-backend adapters and catalog/capability metadata.
+3. Complete provider-specific account management and profile isolation.
+4. Continue workspace, terminal, session and agentic workflow integration.
+5. Complete updater and release engineering.
+6. Run full automated regression and security review.
+7. Only then perform the consolidated Galaxy A71 install/acceptance round and fix all device findings before release.
+
+A provider remains `experimental` until its full applicable acceptance gate passes.
+
+## CI checkout correction — 2026-12-11
+
+- PR #7 merged the pull-request checkout validation fix. The Android workflow now fetches the live target branch ref and verifies both parents of GitHub's synthetic merge commit against the current base SHA and exact PR head SHA.
+- The correction passed the full PR #7 workflow: responsive browser layouts, UI/source checks, Python packaging/release tests, Android build/checks and Android–desktop project-transfer interoperability.
+- PR #3 must be revalidated on a fresh pull-request workflow run against the merged checkout gate. The earlier failed run predates this correction and is not evidence of an application-test failure.
+- Device acceptance on the Galaxy A71 remains outstanding; OpenCode stays experimental/disabled and Copilot stays unavailable until its documented billing and entitlement gates can be enforced.

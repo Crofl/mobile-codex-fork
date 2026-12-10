@@ -13,6 +13,9 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
@@ -20,17 +23,25 @@ import static org.junit.Assert.*;
 public class AccountProfilesTest {
     private Context context;
     private File codexHome, auth, store;
+    private final Map<String,String> secretValues = new HashMap<>();
+    private final AccountProfiles.SecretStore secretStore = new AccountProfiles.SecretStore() {
+        public String put(String name, String value) { String ref = UUID.randomUUID().toString().replace("-", ""); secretValues.put(ref, value); return ref; }
+        public String get(String ref) { return secretValues.get(ref); }
+        public boolean contains(String ref) { return secretValues.containsKey(ref); }
+        public void delete(String ref) { secretValues.remove(ref); }
+    };
+    private AccountProfiles profiles() throws Exception { return new AccountProfiles(codexHome, context.getFilesDir(), secretStore); }
 
     @Before public void before() throws Exception {
         context = RuntimeEnvironment.getApplication(); codexHome = new File(context.getFilesDir(), ".codex");
         auth = new File(codexHome, "auth.json"); store = new File(context.getFilesDir(), "account-profiles");
-        remove(store); Files.deleteIfExists(auth.toPath()); codexHome.mkdirs();
+        remove(store); secretValues.clear(); Files.deleteIfExists(auth.toPath()); codexHome.mkdirs();
     }
     @After public void after() throws Exception { remove(store); Files.deleteIfExists(auth.toPath()); }
 
     @Test public void profilesSwitchAtomicallyAndExposeNoTokens() throws Exception {
         writeAuth("one@example.test", "subject-one", "workspace-one", "secret-one");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         JSONObject first = profiles.saveCurrent(new JSONObject().put("email", "one@example.test").put("planType", "pro"));
         String firstKey = first.getString("key");
         writeAuth("one@example.test", "subject-one", "workspace-one", "rotated-secret");
@@ -48,8 +59,7 @@ public class AccountProfilesTest {
     }
 
     @Test public void doesNotImposeFixedProfileCountLimit() throws Exception {
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
-        // Exceed the former 100-profile ceiling, then add one more to catch off-by-one guards.
+        AccountProfiles profiles = profiles();
         for (int i = 1; i <= 128; i++) {
             writeAuth("user" + i + "@example.test", "subject-" + i, "workspace-" + i, "secret-" + i);
             profiles.saveCurrent(new JSONObject().put("email", "user" + i + "@example.test"));
@@ -62,17 +72,17 @@ public class AccountProfilesTest {
 
     @Test public void activeProfileRestoresAfterInterruptedAddLogin() throws Exception {
         writeAuth("restore@example.test", "subject", "workspace", "secret");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         String key = profiles.saveCurrent(new JSONObject().put("email", "restore@example.test")).getString("key");
         Files.delete(auth.toPath());
-        AccountProfiles reopened = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles reopened = profiles();
         assertEquals(key, reopened.activeKey()); assertTrue(auth.isFile());
         assertTrue(accessToken().endsWith(".secret"));
     }
 
     @Test public void addLoginPreparationIsolatesAuthWithoutChangingActiveProfile() throws Exception {
         writeAuth("restore@example.test", "subject", "workspace", "secret");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         String key = profiles.saveCurrent(new JSONObject().put("email", "restore@example.test")).getString("key");
         writeAuth("restore@example.test", "subject", "workspace", "rotated-secret");
         byte[] latest = Files.readAllBytes(auth.toPath());
@@ -82,16 +92,20 @@ public class AccountProfilesTest {
         assertTrue(profiles.hasPendingAddLogin());
         assertNotNull(profiles.pendingLoginHome());
         assertFalse(new File(profiles.pendingLoginHome(), "auth.json").isFile());
-        AccountProfiles reopened = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles reopened = profiles();
         assertTrue(auth.isFile());
         assertEquals(key, reopened.activeKey());
         assertFalse(reopened.hasPendingAddLogin());
         assertArrayEquals(latest, Files.readAllBytes(auth.toPath()));
-        assertArrayEquals(latest, Files.readAllBytes(new File(store, "profiles/" + key + "/auth.json").toPath()));
+        File profileDir = new File(store, "profiles/" + key);
+        assertFalse(new File(profileDir, "auth.json").exists());
+        JSONObject savedMetadata = new JSONObject(new String(Files.readAllBytes(new File(profileDir, "profile.json").toPath()), StandardCharsets.UTF_8));
+        assertArrayEquals(latest, secretStore.get(savedMetadata.getString("secretRef")).getBytes(StandardCharsets.UTF_8));
+        assertFalse(new String(Files.readAllBytes(new File(profileDir, "profile.json").toPath()), StandardCharsets.UTF_8).contains("rotated-secret"));
     }
 
     @Test public void missingLiveAuthUsesTheMarkedSnapshotWithoutReidentifyingIt() throws Exception {
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         // An opaque saved login has no claims to match against a later account/read result.
         Files.write(auth.toPath(), new JSONObject().put("access_token", "opaque-test-value").toString().getBytes(StandardCharsets.UTF_8));
         String active = profiles.saveCurrent(new JSONObject()).getString("key");
@@ -100,10 +114,13 @@ public class AccountProfilesTest {
         String other = profiles.saveCurrent(otherAccount).getString("key");
         profiles.switchTo(active);
         profiles.markNeedsLogin(active);
-        File saved = new File(store, "profiles/" + active + "/auth.json");
-        File metadata = new File(saved.getParentFile(), "profile.json");
-        File otherSaved = new File(store, "profiles/" + other + "/auth.json");
-        byte[] original = Files.readAllBytes(saved.toPath()), otherOriginal = Files.readAllBytes(otherSaved.toPath());
+        File metadata = new File(store, "profiles/" + active + "/profile.json");
+        JSONObject savedMetadata = new JSONObject(new String(Files.readAllBytes(metadata.toPath()), StandardCharsets.UTF_8));
+        String activeRef = savedMetadata.getString("secretRef");
+        JSONObject otherMetadata = new JSONObject(new String(Files.readAllBytes(new File(store, "profiles/" + other + "/profile.json").toPath()), StandardCharsets.UTF_8));
+        String otherRef = otherMetadata.getString("secretRef");
+        byte[] original = secretStore.get(activeRef).getBytes(StandardCharsets.UTF_8);
+        byte[] otherOriginal = secretStore.get(otherRef).getBytes(StandardCharsets.UTF_8);
         byte[] marked = Files.readAllBytes(metadata.toPath());
         Files.delete(auth.toPath());
 
@@ -114,37 +131,32 @@ public class AccountProfilesTest {
         assertFalse(profiles.hasPendingAddLogin());
         assertArrayEquals(marked, Files.readAllBytes(metadata.toPath()));
         assertArrayEquals(original, Files.readAllBytes(auth.toPath()));
-        assertArrayEquals(original, Files.readAllBytes(saved.toPath()));
-        assertArrayEquals(otherOriginal, Files.readAllBytes(otherSaved.toPath()));
+        assertArrayEquals(original, secretStore.get(activeRef).getBytes(StandardCharsets.UTF_8));
+        assertArrayEquals(otherOriginal, secretStore.get(otherRef).getBytes(StandardCharsets.UTF_8));
     }
 
     @Test public void unavailableActiveSnapshotNeverFallsBackToAnotherProfile() throws Exception {
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         writeAuth("other@example.test", "other", "one", "other-secret");
         String other = profiles.saveCurrent(new JSONObject()).getString("key");
         writeAuth("active@example.test", "active", "two", "active-secret");
         String active = profiles.saveCurrent(new JSONObject()).getString("key");
-        File saved = new File(store, "profiles/" + active + "/auth.json");
-        File otherSaved = new File(store, "profiles/" + other + "/auth.json");
-        byte[] otherOriginal = Files.readAllBytes(otherSaved.toPath());
+        JSONObject activeMetadata = new JSONObject(new String(Files.readAllBytes(new File(store, "profiles/" + active + "/profile.json").toPath()), StandardCharsets.UTF_8));
+        JSONObject otherMetadata = new JSONObject(new String(Files.readAllBytes(new File(store, "profiles/" + other + "/profile.json").toPath()), StandardCharsets.UTF_8));
+        String activeRef = activeMetadata.getString("secretRef"), otherRef = otherMetadata.getString("secretRef");
+        byte[] otherOriginal = secretStore.get(otherRef).getBytes(StandardCharsets.UTF_8);
         Files.delete(auth.toPath());
-        Files.createDirectory(auth.toPath());
-        assertThrows(java.io.IOException.class, () -> profiles.prepareAddLogin(new JSONObject()));
-        assertTrue(auth.isDirectory());
-        Files.delete(auth.toPath());
-        Files.delete(saved.toPath());
-        assertThrows(java.io.IOException.class, () -> profiles.prepareAddLogin(new JSONObject()));
-        Files.createDirectory(saved.toPath());
+        secretStore.delete(activeRef);
         assertThrows(java.io.IOException.class, () -> profiles.prepareAddLogin(new JSONObject()));
         assertFalse(auth.exists());
         assertFalse(profiles.hasPendingAddLogin());
         assertEquals(active, profiles.activeKey());
-        assertArrayEquals(otherOriginal, Files.readAllBytes(otherSaved.toPath()));
+        assertArrayEquals(otherOriginal, secretStore.get(otherRef).getBytes(StandardCharsets.UTF_8));
     }
 
     @Test public void stagedSwitchDoesNotPublishUntilCommitAndRollbackRestoresLiveAuth() throws Exception {
         writeAuth("one@example.test", "subject-one", "workspace-one", "secret-one");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         String first = profiles.saveCurrent(new JSONObject().put("email", "one@example.test")).getString("key");
         writeAuth("two@example.test", "subject-two", "workspace-two", "secret-two");
         String second = profiles.saveCurrent(new JSONObject().put("email", "two@example.test")).getString("key");
@@ -162,10 +174,37 @@ public class AccountProfilesTest {
 
     @Test public void rejectsTraversalAndCurrentProfileDeletion() throws Exception {
         writeAuth("safe@example.test", "subject", "workspace", "secret");
-        AccountProfiles profiles = new AccountProfiles(codexHome, context.getFilesDir());
+        AccountProfiles profiles = profiles();
         String key = profiles.saveCurrent(new JSONObject().put("email", "safe@example.test")).getString("key");
         try { profiles.switchTo("../auth"); fail("traversal must fail"); } catch (java.io.IOException expected) { }
         try { profiles.delete(key); fail("active deletion must fail"); } catch (java.io.IOException expected) { assertTrue(expected.getMessage().contains("로그아웃")); }
+    }
+
+    @Test public void migratesLegacyPlaintextProfileIntoKeystoreReferenceAndRestoresActiveAuth() throws Exception {
+        File directory = new File(store, "profiles/legacy-profile");
+        assertTrue(directory.mkdirs());
+        writeAuth("legacy@example.test", "legacy-subject", "legacy-account", "legacy-secret");
+        byte[] legacy = Files.readAllBytes(auth.toPath());
+        Files.write(new File(directory, "auth.json").toPath(), legacy);
+        Files.delete(auth.toPath());
+        Files.write(new File(directory, "profile.json").toPath(), new JSONObject()
+            .put("email", "legacy@example.test").put("planType", "pro")
+            .put("accountId", "legacy-account").put("subject", "legacy-subject").toString().getBytes(StandardCharsets.UTF_8));
+        File active = new File(store, "active");
+        assertTrue(active.getParentFile().isDirectory() || active.getParentFile().mkdirs());
+        Files.write(active.toPath(), "legacy-profile".getBytes(StandardCharsets.UTF_8));
+
+        AccountProfiles migrated = profiles();
+        File savedAuth = new File(directory, "auth.json");
+        assertFalse(savedAuth.exists());
+        assertTrue(auth.isFile());
+        assertEquals("legacy-profile", migrated.activeKey());
+        JSONObject metadata = new JSONObject(new String(Files.readAllBytes(new File(directory, "profile.json").toPath()), StandardCharsets.UTF_8));
+        assertEquals(1, metadata.getInt("schemaVersion"));
+        String reference = metadata.getString("secretRef");
+        assertTrue(secretStore.contains(reference));
+        assertArrayEquals(legacy, secretStore.get(reference).getBytes(StandardCharsets.UTF_8));
+        assertEquals(1, migrated.list().length());
     }
 
     private void writeAuth(String email, String subject, String accountId, String secret) throws Exception {

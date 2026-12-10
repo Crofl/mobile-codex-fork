@@ -4,7 +4,7 @@ Status: implementation plan, not a claim that every provider is already availabl
 
 ## Goals
 
-- Codex account profiles: support an unrestricted number of saved accounts; practical storage and runtime capacity are the only limits.
+- Codex account profiles: no application-defined maximum; practical device storage and runtime capacity are the only limits.
 - Add provider choices beyond Claude Code, Codex and Antigravity.
 - Make multi-account a provider capability, not a special-case Codex feature.
 - Keep credentials inside private Linux homes or Android-private storage. Never send tokens to the web UI, project workspace, logs, diagnostics, or Git.
@@ -14,10 +14,10 @@ Status: implementation plan, not a claim that every provider is already availabl
 
 | Priority | Provider path | Why it expands choice | Multi-account approach | Current state |
 |---|---|---|---|---|
-| P0 | Codex / ChatGPT | Existing integration | Existing isolated profile snapshots; no fixed account-count cap | Fixed cap removed; regression test stores more than seven distinct accounts |
+| P0 | Codex / ChatGPT | Existing integration | Existing isolated profile snapshots; no fixed count cap | Cap removal is covered by regression tests |
 | P1 | OpenCode V2 via ACP | One adapter can expose many model vendors and local/OpenAI-compatible endpoints | V2 supports multiple saved accounts per provider with explicit list/switch/rename/logout; one selected account is active at a time | Candidate; pin and test V2 CLI on ARM64 before enabling. Do not silently fall back to V1, whose account behavior differs |
 | P1 | Antigravity CLI | Existing Gemini agent path | Separate per-account Gemini homes and explicit user-selected sign-in; no account pool or automatic rotation | Existing single-account adapter; multi-account not implemented |
-| P1 | GitHub Copilot CLI | Official CLI with limited Free allowance | Separate provider home per saved sign-in; enforce Free quota and never enable paid overage | Adapter and mobile permission bridge not implemented |
+| P1 | GitHub Copilot CLI | Official CLI with limited Free allowance | Separate isolated provider home per saved sign-in; explicit selection only, do not enable until a hard no-overage guard is enforceable; the CLI session credit cap is soft and cannot guarantee zero paid overage | ACP adapter and mobile permission bridge exist in source, but remain unavailable until Free-only plan verification and a hard no-overage guard are enforceable |
 | P2 | Qwen Code | Supports Qwen subscription, ModelStudio, third-party and custom providers | Per-account .qwen home/config | Candidate; no app adapter |
 | P2 | Mistral Vibe | Official coding CLI and ACP path; Free plan has limited coding sessions | Per-account Vibe config/home | Candidate; plan limitations must be shown |
 | P2 | Generic OpenAI-compatible endpoint | Opens Groq, OpenRouter, DeepSeek, Cerebras, Together, local servers and other compatible endpoints | Multiple named endpoint/key profiles, each isolated and manually selected | Candidate; no app adapter |
@@ -44,10 +44,25 @@ OpenBot's architecture documents separate Gemini homes per account and explicitl
 
 ## Acceptance tests
 
-- Save at least 129 distinct Codex profiles in regression testing, with no application-defined count limit.
+- Save at least 129 distinct Codex profiles without an application-defined count cap.
 - Two accounts for the same provider can log in without overwriting one another.
 - Model discovery and each run use the selected account home only.
 - Switching is blocked while the old account has an active process.
 - Logs, events, diagnostics and UI payloads never contain tokens, API keys or raw auth files.
 - Restart and interrupted-login recovery restore the previously selected account.
 - Providers without an implemented adapter remain hidden or clearly marked unavailable; never advertise a planned provider as usable.
+
+## OpenCode V2 protocol boundary
+
+**OpenCode V2 is the product/CLI major version; it does not mean ACP protocol version 2.** OpenCode's documented ACP endpoint speaks ACP protocol version 1 over newline-delimited JSON-RPC on stdio. The OpenCode adapter must therefore construct `AcpClient` with `protocolVersion: 1` explicitly. Do not rely on the generic client's current default or attempt ACP v2 negotiation with OpenCode.
+
+Required OpenCode V2 integration sequence:
+
+1. Install a pinned, official OpenCode V2 ARM64 build inside the app-owned Linux guest; verify the binary, libc compatibility, and checksum before exposing installation as complete.
+2. Run login through the documented `opencode acp --login` terminal flow after advertising the ACP v1 client capability `auth.terminal: true`. Treat exit status 0 as successful login, then start a fresh `opencode acp` process and send `initialize` again. Do not send the terminal `opencode-login` method to ACP's `authenticate` request. Account listing and switching must use only documented `opencode auth list`, `opencode auth switch`, and `opencode auth logout` commands.
+3. Launch the official `opencode acp` process with stdin/stdout reserved for ACP JSON-RPC and stderr captured separately. Never merge stderr into the protocol stream.
+4. Negotiate ACP v1, create sessions with an absolute workspace cwd, and route session updates, prompt completion, cancellation, and session/load replay according to the v1 capability response.
+5. For ACP v1, pass the app-owned `mobile-mcp.py` relay as a stdio MCP server using the v1 shape `{name, command, args, env}` (do not add the v2-only `type: "stdio"` discriminator). The relay forwards calls to the existing loopback HTTP endpoint, which retains the Android workspace lease, per-tool approval, read-only mode, and write-slot checks. Do not expose raw filesystem or shell tools as a shortcut. Keep the provider disabled until an end-to-end ACP session proves this permission path.
+6. Add mock-process tests and an ARM64 PRoot smoke test for install, auth, model discovery, prompt, cancellation, process shutdown, and credential/log redaction before registering an app adapter.
+
+The current ACP client is only a protocol foundation. It does not yet launch OpenCode, provide its login terminal, or bridge Mobile MCP permissions. OpenCode remains unavailable in the app until those layers and device-level runtime checks pass.
