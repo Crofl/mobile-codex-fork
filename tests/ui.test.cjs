@@ -11,7 +11,7 @@ const tick = () => new Promise(r => setTimeout(r, 10));
 test('account profile UI does not advertise a fixed profile-count ceiling', () => {
   const html = fs.readFileSync(root + 'index.html', 'utf8');
   assert.match(html, /id="accounts-title">Codex · ChatGPT 계정 프로필</);
-  assert.doesNotMatch(html, /(?:max(?:imum)?\\s*[:=]?\\s*7|7\\s*(?:accounts?|profiles?|profil))/i);
+  assert.doesNotMatch(html, /(?:max(?:imum)?\s*[:=]?\s*7|7\s*(?:accounts?|profiles?|profil))/i);
 });
 
 const fastModel = {id:'fast-model',model:'fast-model',displayName:'Fast-capable model',isDefault:true,serviceTiers:[{id:'priority',name:'Fast'}]};
