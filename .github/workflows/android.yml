@@ -43,10 +43,15 @@ jobs:
             REF="refs/heads/$GITHUB_REF_NAME"
           fi
           git fetch --no-tags --depth=1 origin "+$REF:refs/remotes/origin/checkout"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # The event's base SHA can be stale after main advances; fetch the live target ref.
+            git fetch --no-tags --depth=1 origin "+refs/heads/$GITHUB_BASE_REF:refs/remotes/origin/pr-base"
+          fi
           git checkout --detach refs/remotes/origin/checkout
           test "$(git rev-parse --show-object-format)" = "sha256"
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            # GitHub's synthetic merge SHA can differ across reopened events; verify both exact parents instead.
+            # Verify the synthetic merge ref against the current base and exact PR head.
+            PR_BASE_SHA="$(git rev-parse refs/remotes/origin/pr-base)"
             PARENTS="$(git cat-file -p HEAD | sed -n 's/^parent //p')"
             printf '%s\n' "$PARENTS" | grep -Fx "$PR_BASE_SHA"
             git cat-file -p HEAD | grep -F "$PR_HEAD_SHA"
