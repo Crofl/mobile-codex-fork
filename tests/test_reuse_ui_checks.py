@@ -32,6 +32,13 @@ class ReuseUiChecksTests(unittest.TestCase):
         job['conclusion'] = 'cancelled'
         self.assertFalse(reuse.passed([job]))
 
+
+    def test_commit_sha_validation_accepts_repository_sha256_and_legacy_sha1(self):
+        self.assertTrue(reuse.valid_commit_sha('a' * 64))
+        self.assertTrue(reuse.valid_commit_sha('b' * 40))
+        self.assertFalse(reuse.valid_commit_sha('c' * 63))
+        self.assertFalse(reuse.valid_commit_sha('g' * 64))
+
     def test_changed_validation_commands_invalidate_reuse(self):
         workflow = '  checks:\n    steps:\n      - run: npm test\n  build:\n'
         conditional = workflow.replace('      - run:', "      # UI_REUSE_START\n      - run: gate\n      # UI_REUSE_END\n      - run:").replace('npm test\n', "npm test\n        if: steps.reuse.outputs.reused != 'true'\n")

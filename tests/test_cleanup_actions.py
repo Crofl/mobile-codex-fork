@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+import urllib.error
 
 spec = importlib.util.spec_from_file_location('cleanup', Path(__file__).parents[1] / 'tools/cleanup_actions.py')
 cleanup = importlib.util.module_from_spec(spec)
@@ -28,3 +30,25 @@ class CleanupActionsTests(unittest.TestCase):
         runs = [self.run_record(3, None, 'in_progress', 'Actions history cleanup'),
                 self.run_record(2, 'success', name='Actions history cleanup'), self.run_record(1, 'success', name='Actions history cleanup')]
         self.assertEqual([2, 1], [r['id'] for r in cleanup.candidates(runs, {3})])
+
+    def test_delete_verification_retries_until_github_returns_not_found(self):
+        not_found = urllib.error.HTTPError('url', 404, 'not found', {}, None)
+        with patch.object(cleanup, 'api', side_effect=[None, {'id': 7}, not_found]) as api_call:
+            pauses = []
+            cleanup.delete_and_verify('/actions/runs/7', pause=pauses.append)
+        self.assertEqual([1], pauses)
+        self.assertEqual(3, api_call.call_count)
+
+    def test_delete_verification_fails_if_run_remains_after_retries(self):
+        with patch.object(cleanup, 'api', return_value={'id': 7}) as api_call:
+            pauses = []
+            with self.assertRaisesRegex(RuntimeError, '7'):
+                cleanup.delete_and_verify('/actions/runs/7', pause=pauses.append, attempts=3)
+        self.assertEqual([1, 2], pauses)
+        self.assertEqual(4, api_call.call_count)
+
+    def test_delete_verification_propagates_unexpected_api_errors(self):
+        denied = urllib.error.HTTPError('url', 403, 'forbidden', {}, None)
+        with patch.object(cleanup, 'api', side_effect=[None, denied]):
+            with self.assertRaises(urllib.error.HTTPError):
+                cleanup.delete_and_verify('/actions/runs/7', pause=lambda _: None)

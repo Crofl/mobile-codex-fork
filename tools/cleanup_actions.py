@@ -6,6 +6,7 @@ diagnose), and protected runs such as the latest full browser evidence reused by
 """
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -29,6 +30,20 @@ def api(path, method='GET'):
     with urllib.request.urlopen(request, timeout=30) as response:
         raw = response.read()
         return json.loads(raw) if raw else None
+
+def delete_and_verify(path, pause=time.sleep, attempts=4):
+    """Delete a completed run and tolerate short-lived API read-after-delete lag."""
+    api(path, 'DELETE')
+    for attempt in range(attempts):
+        try:
+            api(path)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return
+            raise
+        if attempt + 1 < attempts:
+            pause(2 ** attempt)
+    raise RuntimeError('Deleted run still exists: ' + path.rsplit('/', 1)[-1])
 
 def main():
     runs = []
@@ -55,13 +70,7 @@ def main():
         fresh = api(path)
         if fresh.get('status') != 'completed':
             continue
-        api(path, 'DELETE')
-        try:
-            api(path)
-            raise RuntimeError('Deleted run still exists: ' + str(run['id']))
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
+        delete_and_verify(path)
         deleted.append(run['id'])
         print('Deleted obsolete run:', run['id'])
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
