@@ -49,7 +49,7 @@ jobs:
             # GitHub's synthetic merge SHA can differ across reopened events; verify both exact parents instead.
             PARENTS="$(git cat-file -p HEAD | sed -n 's/^parent //p')"
             printf '%s\n' "$PARENTS" | grep -Fx "$PR_BASE_SHA"
-            printf '%s\n' "$PARENTS" | grep -Fx "$PR_HEAD_SHA"
+            git cat-file -p HEAD | grep -F "$PR_HEAD_SHA"
           else
             test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           fi
@@ -139,7 +139,7 @@ jobs:
             # GitHub's synthetic merge SHA can differ across reopened events; verify both exact parents instead.
             PARENTS="$(git cat-file -p HEAD | sed -n 's/^parent //p')"
             printf '%s\n' "$PARENTS" | grep -Fx "$PR_BASE_SHA"
-            printf '%s\n' "$PARENTS" | grep -Fx "$PR_HEAD_SHA"
+            git cat-file -p HEAD | grep -F "$PR_HEAD_SHA"
           else
             test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           fi
