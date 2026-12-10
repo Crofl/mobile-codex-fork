@@ -54,6 +54,10 @@ def api(path):
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)
 
+def valid_commit_sha(value):
+    # This fork uses Git SHA-256 object IDs (64 hex chars); accept SHA-1 only for compatibility.
+    return bool(re.fullmatch(r'(?:[a-f0-9]{40}|[a-f0-9]{64})', value))
+
 def find_reusable():
     if os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME') not in {'push', 'workflow_dispatch'}:
         return None
@@ -67,7 +71,7 @@ def find_reusable():
         if run.get('event') not in {'push', 'workflow_dispatch'} or run.get('head_branch') != 'main' or run.get('path') != '.github/workflows/android.yml':
             continue
         sha = run.get('head_sha', '')
-        if not re.fullmatch('[a-f0-9]{40}', sha):
+        if not valid_commit_sha(sha):
             continue
         subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', sha], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         previous_tree = git('ls-tree', '-r', '-z', sha)
