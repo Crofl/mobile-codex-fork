@@ -29,6 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           set -euo pipefail
           git init --object-format=sha256
@@ -43,7 +45,14 @@ jobs:
           git fetch --no-tags --depth=1 origin "+$REF:refs/remotes/origin/checkout"
           git checkout --detach refs/remotes/origin/checkout
           test "$(git rev-parse --show-object-format)" = "sha256"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # GitHub's synthetic merge SHA can differ across reopened events; verify both exact parents instead.
+            PARENTS="$(git cat-file -p HEAD | sed -n 's/^parent //p')"
+            printf '%s\\n' "$PARENTS" | grep -Fx "$PR_BASE_SHA"
+            printf '%s\\n' "$PARENTS" | grep -Fx "$PR_HEAD_SHA"
+          else
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          fi
       # UI_REUSE_START
       - name: Verify reusable UI checks
         id: reuse
@@ -110,6 +119,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           set -euo pipefail
           git init --object-format=sha256
@@ -124,7 +135,14 @@ jobs:
           git fetch --no-tags --depth=1 origin "+$REF:refs/remotes/origin/checkout"
           git checkout --detach refs/remotes/origin/checkout
           test "$(git rev-parse --show-object-format)" = "sha256"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # GitHub's synthetic merge SHA can differ across reopened events; verify both exact parents instead.
+            PARENTS="$(git cat-file -p HEAD | sed -n 's/^parent //p')"
+            printf '%s\\n' "$PARENTS" | grep -Fx "$PR_BASE_SHA"
+            printf '%s\\n' "$PARENTS" | grep -Fx "$PR_HEAD_SHA"
+          else
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          fi
       - name: Require the dedicated fork signing key for release builds
         if: ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.apk_only) && env.HAS_FORK_SIGNING == 'true') || env.PRIVATE_TEST_PR == 'true'
         env:
