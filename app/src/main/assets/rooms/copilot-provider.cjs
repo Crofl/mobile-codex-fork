@@ -17,8 +17,9 @@ class CopilotProvider extends OpenCodeProvider {
         if (!turn || turn.signal?.aborted || typeof turn.approve !== 'function') return null;
         // A permission prompt is only actionable if ACP supplied an explicit allow
         // choice. Never show an approval dialog that could approve a deny-only call.
-        const allowed = (request?.options || []).find(option =>
-          ['allow_once', 'allow_session', 'allow_always'].includes(option.kind));
+        // Android approves this exact tool call. Never return a session-wide or
+        // persistent ACP grant, which could bypass the next Android approval dialog.
+        const allowed = (request?.options || []).find(option => option.kind === 'allow_once');
         if (!allowed?.optionId) return null;
         const detail = JSON.stringify({
           toolCall: request?.toolCall || null,

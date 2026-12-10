@@ -43,6 +43,15 @@ test('Copilot ACP permissions require Android approval and select a one-time all
   }};
   assert.equal(await provider.permissionHandler(request, turn), 'allow');
   assert.match(detail, /mobile read file/);
+  const persistentOnly = { toolCall: request.toolCall, options: [
+    { optionId: 'session', name: 'Allow this session', kind: 'allow_session' },
+    { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+  ] };
+  let persistentApprovalCalls = 0;
+  assert.equal(await provider.permissionHandler(persistentOnly, { ...turn, approve: async () => {
+    persistentApprovalCalls++; return true;
+  }}), null);
+  assert.equal(persistentApprovalCalls, 0, 'persistent ACP grants must never be selected');
   assert.equal(await provider.permissionHandler(request, { ...turn, approve: async () => false }), null);
   assert.equal(await provider.permissionHandler(request, null), null);
   let approvalCalls = 0;
