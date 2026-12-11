@@ -9,7 +9,7 @@
 - Added a first-release manifest bootstrap that only creates versionCode 0 if GitHub confirms the fork has no releases; errors do not silently reset version history.
 - Added a dedicated fork signing secret name and first-time local certificate pin workflow. No upstream signing key or certificate is reused.
 - Removed upstream paired-repository release mirroring from the fork.
-- Copilot Free CLI agent usage is documented as limited and verified, but its in-app adapter remains disabled until the MCP/permission bridge and free-quota hard stop are implemented and tested.
+- Copilot's Free-only entitlement is not verified by the app. The registry keeps it `unavailable` with `adapter: null` and `verifiedFreeOn: null`; its CLI AI-credit cap is soft and cannot guarantee a hard $0 overage stop. Source adapter prototypes do not make it runnable.
 - Added official Antigravity policy notes; no Google OAuth token extraction, proxying, pooling, or account rotation is implemented.
 
 ## Focused checks that passed

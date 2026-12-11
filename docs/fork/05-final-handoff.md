@@ -15,7 +15,7 @@
 
 ## Not certified by this source-only handoff
 - Google/Antigravity multi-account remains blocked pending official policy/CLI verification.
-- GitHub Copilot Free agent CLI access is officially verified as limited; its in-app adapter/MCP bridge is still pending and the registry keeps it disabled. Mistral, Groq, Qwen remain disabled pending a qualifying free agent path.
+- GitHub Copilot remains `unavailable` in the provider registry (`adapter: null`, `verifiedFreeOn: null`). The app cannot verify a Free-only entitlement or enforce a hard $0 overage stop; the CLI AI-credit cap is soft. Source prototypes do not make Copilot a runnable provider. Mistral, Groq and Qwen remain planned/unavailable pending a qualifying provider path.
 - Codex profile management has no fixed maximum number of saved profiles; practical device storage and runtime capacity apply.
 - No APK install, device test, or release-signature validation has yet occurred.
 
