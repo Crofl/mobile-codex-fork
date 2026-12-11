@@ -58,6 +58,19 @@ test('Copilot ACP permissions require Android approval and select a one-time all
   const rejectOnly = { toolCall: request.toolCall, options: [{ optionId: 'deny', kind: 'reject_once' }] };
   assert.equal(await provider.permissionHandler(rejectOnly, { ...turn, approve: async () => { approvalCalls++; return true; } }), null);
   assert.equal(approvalCalls, 0);
+  const mixedOptions = { toolCall: request.toolCall, options: [
+    { optionId: 'reject_always', kind: 'reject_always' },
+    { optionId: 'allow_always', kind: 'allow_always' },
+    { optionId: 'allow_once', kind: 'allow_once' },
+    { optionId: 'reject_once', kind: 'reject_once' },
+    { optionId: 'reject_session', kind: 'reject_session' },
+  ] };
+  const mixedDecision = await provider.permissionHandler(mixedOptions, turn);
+  assert.equal(mixedDecision, 'allow_once');
+  const selected = mixedOptions.options.find(option => option.optionId === mixedDecision);
+  assert.equal(selected.kind, 'allow_once');
+  assert.ok(!selected.kind.startsWith('reject_'));
+  assert.notEqual(selected.kind, 'allow_always');
   const abort = new AbortController(); abort.abort();
   assert.equal(await provider.permissionHandler(request, { ...turn, signal: abort.signal }), null);
 });
