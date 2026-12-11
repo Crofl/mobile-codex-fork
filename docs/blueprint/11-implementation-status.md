@@ -68,3 +68,13 @@ A provider remains `experimental` until its full applicable acceptance gate pass
 - The Android workflow's release-signing and publishing steps were skipped as intended: no production signing key is configured and this pull request is not a release.
 - Added a 1 MiB maximum secret-value size and a pre-allocation ciphertext file-size guard in `SecretVault.get`, with a regression test proving the guard precedes `readAllBytes`.
 - The CI pass establishes automated build/test status only. It does not replace on-device validation, provider acceptance, full security review, updater signature/rollback acceptance or release signing.
+
+
+## Credential redaction expansion — PR #9 — 2026-12-11
+
+- Extended pattern-based output redaction to GitHub personal/OAuth/user-to-server/server-to-server/refresh/fine-grained token prefixes (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`) and Groq API keys (`gsk_`).
+- Added explicit coverage for `Authorization: token <GitHub token>` and HTTPS GitHub remote user-info credentials such as `https://user:password@github.com`. Ordinary GitHub URLs and credentials on non-GitHub hosts are left unchanged by the URL rule.
+- Regression tests include short ordinary prefix-like text to guard against false positives. Redaction remains format-pattern-based; it cannot prove that every possible future credential format is covered.
+- GitHub Actions run #326 for PR #9 passed both jobs: `Fast UI and source checks` (npm UI/source tests, Python packaging/release tests and responsive browser layout checks) and `Build verified APK once` (Android debug/release assembly, Android unit tests, lint, Android-test assembly and project-transfer interoperability).
+- Signing, publication, and private test-release steps were skipped because this is not a trusted release workflow and no production signing key is configured.
+- Galaxy A71 / ARM64 PRoot provider acceptance was not run. It remains an outstanding release gate.
