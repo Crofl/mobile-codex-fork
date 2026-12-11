@@ -4,6 +4,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { redact } = require('./redact.cjs');
 
+// Bound corrupted or externally modified app-private history before allocating its contents.
+const MAX_STORE_BYTES = 4 * 1024 * 1024;
+
 const TASK_STATES = Object.freeze([
   'queued', 'analyzing', 'planning', 'awaiting_approval', 'running', 'testing',
   'cancelling', 'recovering', 'completed', 'failed', 'cancelled',
@@ -55,6 +58,11 @@ class TaskStore {
   _read() {
     if (!fs.existsSync(this.file)) return [];
     let value;
+    let size;
+    try { size = fs.statSync(this.file).size; }
+    catch { throw new TaskStoreError('task-store-corrupt', 'The task recovery store is unreadable.'); }
+    if (size > MAX_STORE_BYTES)
+      throw new TaskStoreError('task-store-too-large', 'The task recovery store exceeds the safe read-size limit.');
     try { value = JSON.parse(fs.readFileSync(this.file, 'utf8')); }
     catch { throw new TaskStoreError('task-store-corrupt', 'The task recovery store is unreadable.'); }
     if (!value || value.schemaVersion !== 1 || !Array.isArray(value.tasks))

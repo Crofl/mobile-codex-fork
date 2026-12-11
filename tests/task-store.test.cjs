@@ -186,6 +186,21 @@ test('task store preserves corrupt and unsupported history while allowing safe s
 });
 
 
+
+test('oversized task history is archived without reading it into memory', () => {
+  const temp = tempStore();
+  try {
+    fs.writeFileSync(temp.file, Buffer.alloc(5 * 1024 * 1024, 0x61));
+    const store = new TaskStore(temp.file);
+    assert.match(store.recoveryWarning, /safe read-size limit/);
+    assert.equal(store.list().length, 0);
+    const archive = fs.readdirSync(temp.directory).find(name => name.startsWith('tasks.json.corrupt-'));
+    assert.ok(archive, 'oversized original history must be preserved');
+    assert.equal(fs.statSync(path.join(temp.directory, archive)).size, 5 * 1024 * 1024);
+    assert.ok(fs.statSync(temp.file).size < 1024);
+  } finally { temp.cleanup(); }
+});
+
 test('recovery export revalidates the active project scope after the document picker returns', () => {
   const source = fs.readFileSync(path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app/DocumentStore.java'), 'utf8');
   const start = source.indexOf('public synchronized void exportRecovery(String id, Uri destination)');
