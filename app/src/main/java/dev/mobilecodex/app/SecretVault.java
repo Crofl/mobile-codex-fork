@@ -27,6 +27,7 @@ final class SecretVault {
     private static final int VERSION = 1;
     private static final int IV_LENGTH = 12;
     private static final int MAX_VALUE_BYTES = 1024 * 1024;
+    private static final int MAX_ENCODED_BYTES = 2 + IV_LENGTH + 16 + MAX_VALUE_BYTES;
     private final File directory;
 
     SecretVault(File filesDir) throws IOException {
@@ -70,8 +71,12 @@ final class SecretVault {
     synchronized String get(String reference) throws IOException {
         File source = file(reference);
         if (!source.isFile()) return null;
+        // Bound the read before allocating memory for a possibly corrupted vault file.
+        if (Files.size(source.toPath()) > MAX_ENCODED_BYTES)
+            throw new IOException("Stored secret size is invalid");
         byte[] encoded = Files.readAllBytes(source.toPath());
-        if (encoded.length < 2 + IV_LENGTH + 16 || encoded[0] != VERSION || (encoded[1] & 0xff) != IV_LENGTH)
+        if (encoded.length < 2 + IV_LENGTH + 16 || encoded.length > MAX_ENCODED_BYTES
+                || encoded[0] != VERSION || (encoded[1] & 0xff) != IV_LENGTH)
             throw new IOException("Stored secret format is invalid");
         byte[] iv = Arrays.copyOfRange(encoded, 2, 2 + IV_LENGTH);
         byte[] ciphertext = Arrays.copyOfRange(encoded, 2 + IV_LENGTH, encoded.length);
