@@ -7,6 +7,8 @@ const {randomBytes}=require('node:crypto');
 const {normalize}=require('./provider-events.cjs');
 const {checkToolCall}=require('./permission-gate.cjs');
 const {redact}=require('./redact.cjs');
+const {normalizeAgentCapabilities}=require('./contracts.cjs');
+const registry=require('./provider-registry.cjs');
 
 const limit=2*1024*1024;
 const probeLimit=120000; // Above PROBE_SECONDS in provider-runtime.py, which bounds its own steps.
@@ -82,7 +84,7 @@ function settleOnExit(child) {
 }
 
 class CliProvider {
-  constructor(id,{root,host,emit}) {this.id=id;this.root=root;this.host=host;this.emit=emit;this.sessions=new Map();this.setup=null;this.checkedAt=0;this.cap={id,name:id==='agy'?'Antigravity':id==='opencode'?'OpenCode':'Claude Code',state:'unchecked',auth:'unknown',models:[],resume:true,streaming:true,approval:'mobile-mcp',nativeApproval:false};}
+  constructor(id,{root,host,emit}) {this.id=id;this.root=root;this.host=host;this.emit=emit;this.sessions=new Map();this.setup=null;this.checkedAt=0;this.cap=normalizeAgentCapabilities({id,name:id==='agy'?'Antigravity':id==='opencode'?'OpenCode':id==='copilot'?'GitHub Copilot':'Claude Code',state:'unchecked',auth:'unknown',models:[],resume:true,streaming:true,approval:'mobile-mcp',nativeApproval:false,approvalModes:registry.find(id)?.capabilities?.approvalModes});}
   async launch(action,config={},key='setup') {
     if(this.disposed)throw new Error('공급자 연결이 종료되었습니다.');
     const dir=path.join(this.root,'work',this.id,key);fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -128,8 +130,9 @@ class CliProvider {
     const usageUpdatedAt=data.state==='ready'&&data.usage?.length?Date.now():this.cap.usageUpdatedAt||0;
     // Only a signed-in or unanswered check may keep the lists from the last good one.
     const keep=['ready','unverified'].includes(data.state);
-    this.cap={...this.cap,...data,id:this.id,nativeAutoReview:data.nativeAutoReview===true,autoReviewUnavailableModels:[],
-      models:keep&&!data.models?.length?this.cap.models:data.models||[],usage:keep&&!data.usage?.length?this.cap.usage:data.usage||[],usageUpdatedAt:keep?usageUpdatedAt:0};
+    this.cap=normalizeAgentCapabilities({...this.cap,...data,id:this.id,
+      nativeAutoReview:data.nativeAutoReview===true,autoReviewUnavailableModels:[],
+      models:keep&&!data.models?.length?this.cap.models:data.models||[],usage:keep&&!data.usage?.length?this.cap.usage:data.usage||[],usageUpdatedAt:keep?usageUpdatedAt:0});
   }
   async validate(member) {
     if(this.setup||this.preparing||this.disposed)throw new Error('공급자의 설치·로그인 또는 종료를 먼저 마쳐 주세요.');
