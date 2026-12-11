@@ -7,6 +7,9 @@ const PATTERNS = Object.freeze([
   [/\bsk-[A-Za-z0-9_-]{16,}/g, '[REDACTED_KEY]'],
   [/\bAIza[0-9A-Za-z_-]{30,}/g, '[REDACTED_KEY]'],
   [/\bya29\.[0-9A-Za-z_-]{10,}/g, '[REDACTED_TOKEN]'],
+  // GitHub personal, OAuth, user-to-server, server-to-server, refresh and fine-grained tokens.
+  [/\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/g, '[REDACTED_TOKEN]'],
+  [/\bgsk_[A-Za-z0-9]{20,}/g, '[REDACTED_KEY]'],
   [/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, '[REDACTED_JWT]'],
   // JSON or key=value pairs holding a secret, quoted or not.
   [/(["']?(?:access_token|refresh_token|id_token|api_key|apikey|client_secret|code_verifier)["']?\s*[:=]\s*)(["']?)[^"'\s,&}]+/gi, '$1$2[REDACTED]'],
