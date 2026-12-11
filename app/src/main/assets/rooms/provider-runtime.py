@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shutil
 import subprocess
 import sys
 import time
@@ -36,8 +37,22 @@ def write_json(file, value):
 def environment(provider):
     home = Path('/root/mobile-codex') / provider
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    env = {**os.environ, 'HOME': str(home), 'PATH': str(home / '.local/bin') + ':/usr/local/bin:/usr/bin:/bin',
+    env = {**os.environ, 'HOME': str(home), 'PATH': str(home / '.copilot-cli/node_modules/.bin') + ':' + str(home / '.opencode/bin') + ':' + str(home / '.local/bin') + ':/usr/local/bin:/usr/bin:/bin',
            'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'NO_COLOR': '1'}
+    if provider == 'copilot':
+        copilot_home = home / '.copilot'
+        copilot_home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        env.update({'COPILOT_HOME': str(copilot_home), 'COPILOT_AUTO_UPDATE': 'false'})
+        # Prevent unrelated shell credentials from silently overriding the account
+        # the user explicitly connected inside this provider's isolated home.
+        for key in list(env):
+            if key in ('GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN') or key.startswith('COPILOT_PROVIDER_'):
+                env.pop(key, None)
+    if provider == 'opencode':
+        config_home = home / '.config'
+        env.update({'XDG_CONFIG_HOME': str(config_home), 'XDG_DATA_HOME': str(home / '.local/share'),
+                    'XDG_STATE_HOME': str(home / '.local/state'), 'XDG_CACHE_HOME': str(home / '.cache')})
+        configure_opencode(env)
     # Ask the CLI for its documented manual browser flow; no authentication
     # credentials are fabricated or copied from a desktop account.
     env['BROWSER'] = '/workspace/open-browser'
@@ -45,6 +60,17 @@ def environment(provider):
     Path('/workspace/open-browser').write_text('#!/bin/sh\nprintf "\\n%s\\n" "$1"\n', encoding='utf-8')
     Path('/workspace/open-browser').chmod(0o700)
     return env
+
+def configure_opencode(env):
+    # Deny every native OpenCode tool. Only the app-owned mobile MCP namespace is exposed;
+    # its server repeats the Android room lease, read/write mode, and approval checks.
+    config = Path(env['XDG_CONFIG_HOME']) / 'opencode/opencode.json'
+    write_json(config, {'update': 'disable', 'permissions': [
+        {'action': '*', 'resource': '*', 'effect': 'deny'},
+        {'action': 'mobile_*', 'resource': '*', 'effect': 'allow'},
+    ]})
+    return config
+
 
 def capture(argv, env, timeout=20):
     try:
@@ -192,6 +218,8 @@ def claude_models(binary, env, timeout=45):
     return []
 
 def arguments(provider, binary, config):
+    if provider == 'opencode':
+        raise ValueError('OpenCode must use the ACP transport, not the generic CLI run path.')
     approval = config.get('approvalMode', 'ask')
     if approval not in ('ask', 'allow-all', 'auto-review') or (approval == 'auto-review' and provider != 'claude'):
         raise ValueError('이 공급자가 지원하지 않는 승인 방식입니다.')
@@ -326,17 +354,114 @@ def download_installer(url, installer, env):
         installer.unlink(missing_ok=True)
         raise ValueError('설치 파일 내용 또는 크기가 올바르지 않습니다.')
 
+def copilot_acp_arguments(binary):
+    if not isinstance(binary, str) or not binary.startswith('/') or '\0' in binary:
+        raise ValueError('Copilot executable must be an absolute path')
+    # GitHub's ACP server supports --available-tools as its documented
+    # allowlist. Keep only the Android-hosted MCP tools; never enable native
+    # shell/file/browser tools that could bypass the Android permission gate.
+    mobile_tools = ','.join((
+        'mobile-mobile_list', 'mobile-mobile_search', 'mobile-mobile_read', 'mobile-mobile_write', 'mobile-mobile_create',
+        'mobile-mobile_mkdir', 'mobile-mobile_rename', 'mobile-mobile_move', 'mobile-mobile_delete',
+        'mobile-mobile_phone_status', 'mobile-mobile_phone_apps', 'mobile-mobile_phone_screen', 'mobile-mobile_phone_action',
+    ))
+    return [binary, '--acp', '--stdio', '--available-tools=' + mobile_tools]
+
+def copilot_probe(binary, env):
+    if not binary or not Path(binary).is_file():
+        return {'state': 'missing', 'auth': 'signed_out',
+                'reason': 'GitHub Copilot CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', 'models': []}
+    code, version, error = capture([binary, '--version'], env, timeout=30)
+    if code or interrupted(code) or NETWORK_FAILURE.search(error):
+        return {'state': 'unverified', 'auth': 'unknown', 'reason': SLOW_REASON, 'models': []}
+    # Do not inspect or parse OAuth token material. This marker is written only
+    # after the official device-code login command exits successfully.
+    marker = Path(env['COPILOT_HOME']) / '.mobile-codex-login-ok'
+    if not marker.is_file():
+        return {'state': 'login_required', 'auth': 'signed_out', 'version': version.strip()[:150],
+                'reason': 'Hubungkan akun GitHub melalui login resmi Copilot CLI.', 'models': [{'id': 'account-default', 'label': 'Copilot account default', 'efforts': []}]}
+    return {'state': 'ready', 'auth': 'signed_in', 'version': version.strip()[:150],
+            'models': [{'id': 'account-default', 'label': 'Copilot account default', 'efforts': []}], 'transport': 'app-linux', 'resume': True, 'streaming': True,
+            'usage': [], 'usageAvailable': False,
+            'reason': 'Status login terakhir berhasil; validasi ulang dilakukan saat ACP membuka sesi.'}
+
+
+def opencode_probe(binary, env):
+    if not binary or not Path(binary).is_file():
+        return {'state': 'missing', 'auth': 'signed_out', 'reason': 'OpenCode CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', 'models': []}
+    code, version, error = capture([binary, '--version'], env, timeout=30)
+    if code or interrupted(code):
+        return {'state': 'unverified', 'auth': 'unknown', 'reason': SLOW_REASON, 'models': []}
+    auth_code, auth_text, auth_error = capture([binary, 'auth', 'list', '--format', 'json'], env, timeout=30)
+    model_code, model_text, model_error = capture([binary, 'models'], env, timeout=45)
+    if interrupted(auth_code) or interrupted(model_code) or NETWORK_FAILURE.search(auth_error + model_error):
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150], 'reason': SLOW_REASON, 'models': []}
+    if auth_code != 0 or model_code != 0:
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'Status akun atau daftar model OpenCode tidak dapat diperiksa.', 'models': []}
+    try:
+        auth_data = json.loads(auth_text)
+        if isinstance(auth_data, list):
+            auth_rows = auth_data
+        elif isinstance(auth_data, dict):
+            auth_key = next((key for key in ('auth', 'providers', 'accounts') if key in auth_data), None)
+            if auth_key is not None:
+                auth_rows = auth_data[auth_key]
+            elif 'provider' in auth_data:
+                auth_rows = [auth_data]
+            elif not auth_data:
+                auth_rows = []
+            else:
+                raise ValueError('Unrecognized OpenCode auth-list object')
+        else:
+            raise ValueError('Unrecognized OpenCode auth-list format')
+        if not isinstance(auth_rows, (list, dict)):
+            raise ValueError('Unrecognized OpenCode auth-list entries')
+        authenticated = len(auth_rows) > 0
+    except (ValueError, TypeError):
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'Format status akun OpenCode tidak dikenali; tidak menganggap akun sudah login.', 'models': []}
+    models = []
+    for line in model_text.splitlines():
+        candidate = line.strip().split()[0] if line.strip() else ''
+        if '/' in candidate and SAFE.fullmatch(candidate):
+            models.append({'id': candidate, 'label': candidate, 'efforts': []})
+        if len(models) >= 200:
+            break
+    if not authenticated:
+        return {'state': 'login_required', 'auth': 'signed_out', 'version': version.strip()[:150],
+                'reason': 'Hubungkan provider atau akun melalui login OpenCode.', 'models': models}
+    if not models:
+        return {'state': 'unverified', 'auth': 'unknown', 'version': version.strip()[:150],
+                'reason': 'OpenCode belum menampilkan model yang dapat dipilih.', 'models': []}
+    return {'state': 'ready', 'auth': 'signed_in', 'version': version.strip()[:150],
+            'models': models, 'transport': 'app-linux', 'reason': ''}
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('provider', choices=['claude', 'agy'])
-    parser.add_argument('action', choices=['probe', 'install', 'login', 'run'])
+    parser.add_argument('provider', choices=['claude', 'agy', 'opencode', 'copilot'])
+    parser.add_argument('action', choices=['probe', 'install', 'login', 'run', 'acp'])
     args = parser.parse_args()
     env = environment(args.provider)
-    binary = str(Path(env['HOME']) / '.local/bin' / ('claude' if args.provider == 'claude' else 'agy'))
+    if args.provider == 'opencode':
+        binary = shutil.which('opencode', path=env['PATH'])
+    elif args.provider == 'copilot':
+        binary = shutil.which('copilot', path=env['PATH'])
+    else:
+        binary = str(Path(env['HOME']) / '.local/bin' / ('claude' if args.provider == 'claude' else 'agy'))
     if args.action == 'probe':
-        emit(kind='probe', **probe(args.provider, binary, env))
+        emit(kind='probe', **(opencode_probe(binary, env) if args.provider == 'opencode' else copilot_probe(binary, env) if args.provider == 'copilot' else probe(args.provider, binary, env)))
     elif args.action == 'install':
-        url = 'https://claude.ai/install.sh' if args.provider == 'claude' else 'https://antigravity.google/cli/install.sh'
+        if args.provider == 'copilot':
+            npm = shutil.which('npm', path=env['PATH'])
+            if not npm:
+                emit(kind='runtime-error', message='npm tidak tersedia di Linux runtime. Perbarui paket Node.js dan npm.')
+                sys.exit(1)
+            prefix = str(Path(env['HOME']) / '.copilot-cli')
+            sys.exit(terminal([npm, 'install', '--prefix', prefix, '--no-audit', '--no-fund', '@github/copilot'], env))
+        url = ('https://opencode.ai/v2/install' if args.provider == 'opencode' else
+               'https://claude.ai/install.sh' if args.provider == 'claude' else 'https://antigravity.google/cli/install.sh')
         installer = Path('/workspace/official-install.sh')
         download_installer(url, installer, env)
         # The agy shell bootstrapper accepts --dir/--help only; its native
@@ -344,12 +469,35 @@ def main():
         options = ['stable'] if args.provider == 'claude' else []
         sys.exit(terminal(['/bin/bash', str(installer), *options], env))
     elif args.action == 'login':
-        if not Path(binary).is_file():
+        if not binary or not Path(binary).is_file():
             emit(kind='runtime-error', message='CLI 설치를 눌러 앱 내부 Linux에 설치해 주세요.')
             sys.exit(1)
+        # Copilot's documented device-code OAuth flow is explicit and visible.
+        # The app records only a success marker; it never reads the OAuth token.
+        if args.provider == 'copilot':
+            marker = Path(env['COPILOT_HOME']) / '.mobile-codex-login-ok'
+            marker.unlink(missing_ok=True)
+            code = terminal([binary, 'login', '--device-code'], env, onboarding=True)
+            if code == 0:
+                marker.write_text('ok\\n', encoding='utf-8')
+                marker.chmod(0o600)
+            sys.exit(code)
+        # OpenCode uses its documented terminal auth picker. No credential files are read or copied.
+        if args.provider == 'opencode':
+            sys.exit(terminal([binary, 'auth', 'login'], env, onboarding=True))
         # agy has no login command: after signing in it stays open as an agent, so the
         # user ends it with the app's finish button. Never run a second agy alongside it.
         sys.exit(terminal([binary, 'auth', 'login'] if args.provider == 'claude' else [binary], env, onboarding=args.provider == 'agy'))
+    elif args.action == 'acp':
+        if args.provider not in ('opencode', 'copilot') or not binary or not Path(binary).is_file():
+            print('Agent CLI belum terpasang. Jalankan instalasi CLI terlebih dahulu.', file=sys.stderr)
+            sys.exit(1)
+        if args.provider == 'copilot':
+            # ACP stdout is protocol-only. Native tools are denied; the app-owned
+            # mobile MCP server is the only workspace bridge exposed to the agent.
+            os.execve(binary, copilot_acp_arguments(binary), env)
+        # OpenCode private logs are routed to stderr by --print-logs.
+        os.execve(binary, [binary, '--print-logs', 'acp'], env)
     else:
         if not Path(binary).is_file():
             emit(kind='runtime-error', message='CLI 설치를 눌러 앱 내부 Linux에 설치해 주세요.')
@@ -362,5 +510,8 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        emit(kind='runtime-error', message=str(error)[:1000])
+        if len(sys.argv) > 2 and sys.argv[2] == 'acp':
+            print(str(error)[:1000], file=sys.stderr)
+        else:
+            emit(kind='runtime-error', message=str(error)[:1000])
         sys.exit(1)

@@ -165,6 +165,7 @@ public final class Engine {
     private Set<File> mountedProjects = Collections.emptySet();
     private boolean voiceStartup;
     private AgentBridge agentBridge;
+    private SecretVault modelSecretVault;
     private final java.util.concurrent.atomic.AtomicInteger agentRequests = new java.util.concurrent.atomic.AtomicInteger();
     /** Tool permission keyed by a unique agent turn, never shared between participants. */
     private final Map<String, JSONObject> roomLeases = new ConcurrentHashMap<>();
@@ -1002,9 +1003,10 @@ public final class Engine {
             } catch (Exception error) { reply.complete(null, unwrap(error)); }
             return;
         }
-        if (action.startsWith("agents.")) {
-            // Native run/stop RPCs are internal; the WebView only requests catalog/setup operations.
-            if(!Set.of("agents.providers","agents.providers.check","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop").contains(action)){
+        if (action.startsWith("agents.") || (action.startsWith("models.") && !action.equals("models.refresh"))) {
+            // Provider/model catalog and setup operations are explicitly allowlisted.
+            if(!Set.of("agents.providers","agents.providers.check","agents.provider.enable","agents.provider.install","agents.provider.login","agents.provider.input","agents.provider.stop","agents.tasks.list","agents.tasks.get",
+                    "models.refresh","models.backends","models.profiles.list","models.profile.create","models.profile.delete","models.catalog").contains(action)){
                 reply.complete(null,new IOException(t("지원하지 않는 에이전트 요청입니다.")));return;
             }
             agentRequests.incrementAndGet();
@@ -1069,7 +1071,9 @@ public final class Engine {
                     case "runtime.start" -> { autoRestorePaused = false; start(); event("diagnostics.cleared", obj("operation", "start")); reply.complete(snapshot(), null); }
                     case "auth.refresh" -> { refreshAccount(); reply.complete(snapshot(), null); }
                     case "models.refresh" -> {
-                        start();
+                        // A catalog refresh needs the app-server, not conversation restoration.
+                        // Avoid resuming a saved thread as a side effect of opening the model picker.
+                        start(false);
                         JSONArray latest = call("model/list", obj("limit", 100, "includeHidden", false), 10).optJSONArray("data");
                         if (latest == null) throw new IOException(t("모델 목록 응답이 올바르지 않습니다."));
                         models = latest; publish(); reply.complete(obj("models", models), null);
@@ -1214,7 +1218,7 @@ public final class Engine {
                     case "files.mention" -> { requireFileScope(args); reply.complete(documents.mention(args.getString("path"), attachments), null); }
                     case "images.read" -> { requireFileScope(args); reply.complete(readImage(args.getString("path")), null); }
                     case "files.mutate" -> { requireFileScope(args); mutate(args.getString("operation"), args.getJSONObject("arguments"), true, reply); }
-                    case "recovery.list" -> reply.complete(obj("entries", documents.recoveryList()), null);
+                    case "recovery.list" -> reply.complete(obj("entries", documents.recoveryList(args.optString("taskId"))), null);
                     case "recovery.preview" -> { requireScope(args); reply.complete(documents.previewRecovery(args.getString("id")), null); }
                     case "recovery.restore" -> { ensureEngineIdle(); requireScope(args); JSONObject restore = documents.recoveryMutation(args.getString("id")); mutate(restore.getString("operation"), restore.getJSONObject("arguments"), true, reply); }
                     case "changes.list" -> { requireScope(args); reply.complete(changes.list(reviewDirectory()), null); }
@@ -3337,7 +3341,8 @@ public final class Engine {
                 switch (method) {
                     case "host.launch" -> {
                         String provider=p.getString("provider"),action=p.getString("action");
-                        if(!Set.of("claude","agy").contains(provider)||!Set.of("probe","install","login","run").contains(action))throw new IOException("Invalid provider operation");
+                        Set<String> actions=Set.of("opencode","copilot").contains(provider)?Set.of("probe","install","login","acp"):Set.of("probe","install","login","run");
+                        if(!Set.of("claude","agy","opencode","copilot").contains(provider)||!actions.contains(action))throw new IOException("Invalid provider operation");
                         File directory=new File(p.getString("directory")).getCanonicalFile();
                         File allowed=new File(context.getFilesDir(),"rooms/work").getCanonicalFile();
                         if(!directory.toPath().startsWith(allowed.toPath()))throw new IOException("Invalid provider directory");
@@ -3353,13 +3358,29 @@ public final class Engine {
                             + "[ \"$(pacman-conf DownloadUser)\" = root ] || { echo 'Could not configure the guest pacman download user.' >&2; exit 1; }; fi; ";
                         // Sign in can be pressed before Install CLI on a rootfs without Python.
                         // stdout belongs to the JSONL protocol; surface pacman progress on stderr.
-                        String installPackages = "pacman -Syyu --noconfirm --needed python curl ca-certificates >&2";
+                        String installPackages = "pacman -Syyu --noconfirm --needed python curl ca-certificates " + ("copilot".equals(provider) ? "nodejs npm " : "") + ">&2";
                         String bootstrap = action.equals("install")
                             ? configureDownloadUser + installPackages + " && "
                             : "if ! /usr/bin/python3 -c 'import sys' >/dev/null 2>&1; then "
                                 + configureDownloadUser + installPackages + " || exit $?; fi; ";
                         ProcessBuilder builder=linux.command(bootstrap+"exec /usr/bin/python3 /workspace/provider-runtime.py "+provider+" "+action,directory,codexHome.root(),runtimeAliases());
                         reply.complete(obj("argv",new JSONArray(builder.command())),null);
+                    }
+                    case "host.secret" -> {
+                        SecretVault vault;
+                        if (modelSecretVault == null) modelSecretVault = new SecretVault(context.getFilesDir());
+                        vault = modelSecretVault;
+                        String operation = p.getString("operation");
+                        if (operation.equals("put")) {
+                            String reference = vault.put(p.getString("name"), p.getString("value"));
+                            reply.complete(obj("ref", reference), null);
+                        } else if (operation.equals("get")) {
+                            String value = vault.get(p.getString("ref"));
+                            reply.complete(obj("value", value == null ? "" : value), null);
+                        } else if (operation.equals("delete")) {
+                            vault.delete(p.getString("ref"));
+                            reply.complete(obj("ok", true), null);
+                        } else throw new IOException("Unsupported secret operation");
                     }
                     case "host.tools" -> {
                         JSONObject lease=requireRoomLease(p);reply.complete(obj("tools",roomTools(lease.optString("mode"),true)),null);
@@ -3437,7 +3458,7 @@ public final class Engine {
         }
         JSONObject result=withWorkspace(key,()->{
             documents.requireWorkspaceAvailable();
-            if(ToolCatalog.WRITE.contains(tool))return documents.commit(documents.prepare(tool,args));
+            if(ToolCatalog.WRITE.contains(tool))return documents.commit(documents.prepare(tool,args),lease.optString("runId"));
             if(PhoneToolCatalog.NAMES.contains(tool))return PhoneUseService.execute(context,tool,args);
             return switch(tool){case "mobile_read"->documents.read(args.getString("path"));case "mobile_list"->documents.list(args.optString("path"));case "mobile_search"->documents.search(args.getString("query"));default->throw new IOException("Unsupported mobile tool");};
         });

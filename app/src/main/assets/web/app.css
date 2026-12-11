@@ -1076,3 +1076,31 @@ dialog > .toast { position: sticky; top: 0; bottom: auto; left: auto; z-index: 2
 /* CodePet parity: comment on a specific added or removed line. */
 .diff-note-button { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; margin-right: 4px; border: 1px solid currentColor; border-radius: 5px; font: inherit; vertical-align: middle; }
 .diff-note-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+
+/* Model backend profile management */
+.model-backend-form { display:grid; gap:9px; }
+.model-backend-form label { color:var(--text-2); font-size:var(--fs-sm); font-weight:600; }
+.model-backend-form .text-input { width:100%; min-width:0; }
+.model-profile { display:grid; gap:10px; margin-top:10px; }
+.model-profile-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.model-profile-catalog { display:grid; gap:6px; }
+.model-catalog-list { display:grid; gap:6px; }
+.model-catalog-row { display:flex; min-width:0; padding:9px 10px; border:1px solid var(--divider); border-radius:10px; background:var(--surface-2); }
+.model-catalog-row > div { display:grid; gap:3px; min-width:0; }
+.model-catalog-row strong,.model-catalog-row small { overflow-wrap:anywhere; }
+
+
+.agent-task-card { display:grid; gap:8px; margin-top:10px; }
+.agent-task-card .card-heading { align-items:center; gap:10px; }
+.agent-task-card .card-heading small { color:var(--text-3); text-align:right; }
+.agent-task-card p { overflow-wrap:anywhere; }
+
+
+.agent-task-recovery { display:grid; gap:5px; min-width:0; }
+.agent-task-recovery small { overflow-wrap:anywhere; }
+
+
+.agent-task-recovery-entry { display:grid; gap:7px; min-width:0; padding:8px 0; border-top:1px solid var(--border-color,rgba(127,127,127,.2)); }
+.agent-task-recovery-preview { display:grid; gap:7px; min-width:0; }
+.agent-task-recovery-preview pre { max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px; border-radius:8px; background:var(--surface-secondary,rgba(127,127,127,.08)); font:12px/1.45 monospace; }

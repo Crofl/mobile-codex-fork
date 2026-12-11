@@ -14,11 +14,17 @@ test('built-in registry is valid and keeps the 0.4.8 providers enabled as legacy
   assert.equal(registry.find('agy').legacy,true);
 });
 
-test('unimplemented providers never get an adapter; Copilot Free remains opt-in until its bridge is built',()=>{
-  for(const id of ['copilot','mistral','groq','qwen'])
+test('Copilot remains unavailable until billing protection is enforceable while other candidates stay gated',()=>{
+  assert.equal(registry.find('copilot').adapter,null);
+  assert.equal(registry.find('copilot').status,'unavailable');
+  assert.equal(registry.find('copilot').enabledByDefault,false);
+  assert.equal(registry.find('model-api').adapter,'model-api');
+  assert.equal(registry.find('model-api').enabledByDefault,false);
+  for(const id of ['mistral','groq','qwen'])
     assert.equal(registry.find(id).adapter,null,id);
   assert.equal(registry.isEnabled(registry.find('copilot')),false);
-  assert.equal(registry.isEnabled(registry.find('copilot'),{copilot:true}),true);
+  assert.equal(registry.isEnabled(registry.find('copilot'),{copilot:true}),false);
+  assert.equal(registry.isEnabled(registry.find('model-api')),false);
   assert.deepEqual(registry.enabled().map(p=>p.id),['claude','agy']);
   for(const id of ['mistral','groq','qwen'])
     assert.equal(registry.isEnabled(registry.find(id),{[id]:true}),false,id);
@@ -69,10 +75,47 @@ test('publicView exposes status and capability data but no internal notes',()=>{
 });
 
 
-test('provider profile metadata never imposes a fixed account-count cap',()=>{
+
+test('all implemented registered adapters satisfy and normalize the shared capability contract',()=>{
+  const { assertAgentAdapter, normalizeAgentCapabilities } = require('../app/src/main/assets/rooms/contracts.cjs');
+  const { CliProvider } = require('../app/src/main/assets/rooms/providers.cjs');
+  const { OpenCodeProvider } = require('../app/src/main/assets/rooms/opencode-provider.cjs');
+  const { CopilotProvider } = require('../app/src/main/assets/rooms/copilot-provider.cjs');
+  const { ModelApiProvider } = require('../app/src/main/assets/rooms/model-api-provider.cjs');
+  const options={root:'/tmp/provider-contracts',host:async()=>({}),emit:()=>{}};
+  const manager={listProfiles:async()=>[],listModels:async()=>[],chat:async()=>({text:''})};
+  const adapters={
+    claude:new CliProvider('claude',options),
+    agy:new CliProvider('agy',options),
+    opencode:new OpenCodeProvider(options),
+    'model-api':new ModelApiProvider({manager}),
+    copilot:new CopilotProvider(options),
+  };
+  for(const [id,adapter] of Object.entries(adapters)){
+    assertAgentAdapter(adapter,id);
+    const normalized=normalizeAgentCapabilities(adapter.cap);
+    assert.equal(normalized.id,id);
+    assert.ok(normalized.contractVersion);
+    assert.ok(normalized.approvalModes.length>0,id);
+  }
+  assert.deepEqual(adapters.claude.cap.approvalModes,['ask','allow-all','auto-review']);
+  assert.deepEqual(adapters.agy.cap.approvalModes,['ask','allow-all']);
+  assert.deepEqual(adapters.opencode.cap.approvalModes,['ask','allow-all']);
+  assert.deepEqual(adapters.copilot.cap.approvalModes,['ask']);
+  assert.deepEqual(adapters['model-api'].cap.approvalModes,['ask']);
+  for(const adapter of Object.values(adapters)) adapter.dispose?.();
+});
+
+test('provider runtime probe states normalize to the shared UI state vocabulary',()=>{
+  const { normalizeAgentCapabilities } = require('../app/src/main/assets/rooms/contracts.cjs');
+  assert.equal(normalizeAgentCapabilities({id:'opencode',state:'missing'}).state,'install_required');
+  assert.equal(normalizeAgentCapabilities({id:'copilot',state:'unavailable'}).state,'unavailable');
+  assert.equal(normalizeAgentCapabilities({id:'opencode',state:'unsupported'}).state,'unsupported');
+});
+
+test('provider registry never exposes an application-defined profile count cap',()=>{
   for(const provider of registry.PROVIDERS) {
     assert.equal('max' in (provider.profiles||{}),false,provider.id);
-    const view=registry.publicView(provider,{});
-    assert.equal('maxProfiles' in view,false,provider.id);
+    assert.equal('maxProfiles' in registry.publicView(provider,{}),false,provider.id);
   }
 });

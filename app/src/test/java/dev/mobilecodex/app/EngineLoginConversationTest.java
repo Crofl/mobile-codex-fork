@@ -24,7 +24,7 @@ import static dev.mobilecodex.app.core.Json.*;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 29, application = Application.class)
+@Config(sdk = 31, application = Application.class)
 public class EngineLoginConversationTest {
     private Context context;
     private Engine engine;
@@ -158,9 +158,10 @@ public class EngineLoginConversationTest {
     @Test public void accountAddWithNoActiveLoginStartsNormallyAndLeavesOtherProfilesUntouched() throws Exception {
         File auth = new File(home, "auth.json");
         dev.mobilecodex.app.core.Utf8Files.write(auth.toPath(), obj("tokens", obj("access_token", "other-test-secret")).toString());
+        byte[] otherBytes = Files.readAllBytes(auth.toPath());
         String otherKey = profiles.saveCurrentSnapshot(obj("type", "chatgpt", "email", "other@example.test")).getString("key");
-        File otherAuth = new File(context.getFilesDir(), "account-profiles/profiles/" + otherKey + "/auth.json");
-        byte[] otherBytes = Files.readAllBytes(otherAuth.toPath());
+        // Profile credentials are encrypted in SecretVault, not stored as plaintext auth.json.
+        assertTrue(profiles.list().toString().contains(otherKey));
         profiles.removeActiveProfile();
         Files.delete(auth.toPath());
 
@@ -174,7 +175,10 @@ public class EngineLoginConversationTest {
         completed(true);
         assertTrue(completions.get(0).getBoolean("success"));
         assertNotEquals(otherKey, profiles.activeKey());
-        assertArrayEquals(otherBytes, Files.readAllBytes(otherAuth.toPath()));
+        assertTrue(profiles.list().toString().contains(otherKey));
+        profiles.switchTo(otherKey);
+        assertArrayEquals(otherBytes, Files.readAllBytes(auth.toPath()));
+        assertEquals(otherKey, profiles.activeKey());
     }
 
     @Test public void addingAnotherAccountCanBeCancelledAndRetriedWithoutChangingTheOriginal() throws Exception {

@@ -25,7 +25,7 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 29, application = Application.class)
+@Config(sdk = 31, application = Application.class)
 public class EngineUsageWidgetLifecycleTest {
     private Application context;
     private Engine engine;

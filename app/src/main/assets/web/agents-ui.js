@@ -5,10 +5,12 @@
   const AGENTS = [
     {id:'claude', provider:'claude', name:'Claude', account:'Claude Code'},
     {id:'gemini', provider:'agy', name:'Gemini', account:'Antigravity (Gemini)'},
+    {id:'opencode', provider:'opencode', name:'OpenCode', account:'OpenCode'},
+    {id:'model-api', provider:'model-api', name:'Model API', account:'Model API'},
   ];
   const EFFORTS = {none:'None', minimal:'Minimal', low:'Light', medium:'Medium', high:'High', xhigh:'Extra High', max:'Max', ultra:'Ultra'};
   const MODES = [{id:'chat', label:'대화만'}, {id:'read', label:'프로젝트 읽기'}, {id:'write', label:'프로젝트 수정'}];
-  const PROVIDER_STATE = {ready:'연결됨', missing:'CLI 설치 필요', login_required:'로그인 필요', unverified:'상태 확인 불가', unavailable:'실행 확인 필요', unsupported:'업데이트 필요', unchecked:'확인 전', installing:'설치 중…', login:'로그인 진행 중…'};
+  const PROVIDER_STATE = {ready:'연결됨', missing:'CLI 설치 필요', install_required:'CLI 설치 필요', login_required:'로그인 필요', unverified:'상태 확인 불가', unavailable:'실행 확인 필요', unsupported:'업데이트 필요', unchecked:'확인 전', installing:'설치 중…', login:'로그인 진행 중…'};
   window.MobileCodexAgents = { init({call, getState, toast, show, close, closeAddMenu, closeFilePanel, openAccounts, openLinuxSettings, usageGauge, usageTime, getCharacters, characterIcon, agentAvatar}) {
     const t = window.MobileCodexLocale?.t || (text => text);
     const $ = id => document.getElementById(id);
@@ -33,7 +35,12 @@
     }
     async function refreshProviders(force = false) {
       if (providerCheck) return providerCheck;
-      providerCheck = call('agents.providers.check', {force}).then(result => mergeProviders(result.providers)).catch(error => {
+      providerCheck = (async () => {
+        const snapshot = await call('agents.providers', {});
+        const checked = await call('agents.providers.check', {force});
+        const active = new Map([...(snapshot.providers || []), ...(checked.providers || [])].map(item => [item.id, item]));
+        mergeProviders((snapshot.registry || []).map(item => ({...item, ...(active.get(item.id) || {})})));
+      })().catch(error => {
         for (const ui of accountCards.values()) { ui.status.textContent = t('상태 확인 실패'); ui.detail.textContent = error.message; }
         $('invite-status').textContent = error.message;
       }).finally(() => { providerCheck = null; renderAccounts(); });
@@ -218,7 +225,9 @@
         label.append(check, avatar(agent.id, agent.name), copy); row.append(label);
         if (!ready && !inside) row.append(btn(t('계정 연결'), () => { close('invite-dialog'); openAccounts(); }, 'secondary-button invite-connect'));
         if (pick) {
-          const mode = select(MODES.map(m => ({id:m.id, label:t(m.label)})), pick.mode, agent.name + ' ' + t('권한'));
+          const availableModes = Array.isArray(info.modes) ? MODES.filter(m => info.modes.includes(m.id)) : MODES;
+          if (!availableModes.some(m => m.id === pick.mode)) pick.mode = availableModes[0]?.id || 'chat';
+          const mode = select(availableModes.map(m => ({id:m.id, label:t(m.label)})), pick.mode, agent.name + ' ' + t('권한'));
           mode.onchange = () => { pick.mode = mode.value; };
           row.append(field(t('권한'), mode));
           if (pick.mode !== 'chat' && !workspace?.selected) row.append(el('p', t('작업 폴더를 선택해야 파일 권한을 쓸 수 있습니다.'), 'agent-warning'));
@@ -243,7 +252,7 @@
     }
 
     // ---- Account cards and CLI setup (Settings → Account) ------------------------------
-    const providerIds = ['claude', 'agy'];
+    const providerIds = ['claude', 'agy', 'opencode'];
     function setupState(id) { if (!setupStates.has(id)) setupStates.set(id, {running:false, text:'', screen:null, loginLink:null, action:'login'}); return setupStates.get(id); }
     /** Claude's /usage rows are English sentences; name the common ones in the app's language. */
     function usageLabel(label) {
@@ -265,13 +274,22 @@
     }
     function renderAccounts() { for (const [id, ui] of accountCards) {
       const info = catalog.find(c => c.id === id) || {}, progress = setupState(id), name = accountName(id);
-      ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…') : PROVIDER_STATE[info.state] || '확인 전');
-      ui.detail.textContent = info.reason || info.version || t('설치 및 로그인 상태를 확인해 주세요.');
-      // The card already names the provider; the button says only what it does.
+      const experimental = id === 'opencode' && info.status === 'experimental';
+      const enabled = info.enabled === true;
+      ui.status.textContent = t(progress.running ? (progress.action === 'install' ? '설치 중…' : '로그인 진행 중…')
+        : experimental ? (enabled ? '실험 기능 활성화' : '실험 기능 · 비활성화됨') : PROVIDER_STATE[info.state] || '확인 전');
+      ui.detail.textContent = info.reason || (experimental && !enabled
+        ? t('실험 기능입니다. 활성화하면 이 공급자의 CLI 설치와 공식 계정 로그인을 사용할 수 있습니다.')
+        : info.version || t('설치 및 로그인 상태를 확인해 주세요.'));
       ui.login.textContent = t(progress.running ? '진행 보기' : info.state === 'ready' ? '다시 로그인' : '로그인');
       ui.login.setAttribute('aria-label', name + ' ' + ui.login.textContent);
       ui.install.setAttribute('aria-label', name + ' ' + t('CLI 설치 / 업데이트'));
-      ui.login.disabled = !progress.running && info.state === 'missing'; ui.install.disabled = progress.running;
+      ui.enable.hidden = !experimental;
+      ui.enable.textContent = t(enabled ? '실험 기능 비활성화' : '실험 기능 활성화');
+      ui.enable.disabled = progress.running;
+      ui.login.hidden = experimental && !enabled;
+      ui.install.hidden = experimental && !enabled;
+      ui.login.disabled = !progress.running && ['missing','install_required'].includes(info.state); ui.install.disabled = progress.running;
       ui.refresh.disabled = !!providerCheck || progress.running;
       ui.usage.replaceChildren(...usageRows(info).map(usageGauge)); ui.usage.hidden = !ui.usage.childElementCount;
     } }
@@ -285,13 +303,19 @@
         card.setAttribute('aria-labelledby', label.id);
         const refresh = btn(t('상태 확인'), () => refreshProviders(true)); refresh.setAttribute('aria-label', name + ' ' + t('상태 확인')); heading.append(copy, refresh);
         const detail = el('p', null, 'muted'), actions = el('div', null, 'provider-account-actions');
+        const enable = btn(t('실험 기능 활성화'), async () => {
+          const info = catalog.find(item => item.id === id) || {};
+          await call('agents.provider.enable', {provider:id, enabled:info.enabled !== true});
+          await refreshProviders(true);
+        });
+        enable.id = 'account-' + id + '-enable';
         const login = btn(t('로그인'), () => setup(id, 'login'), 'primary-button'), install = btn(t('CLI 설치 / 업데이트'), () => setup(id, 'install'));
-        login.id = 'account-' + id + '-login'; install.id = 'account-' + id + '-install'; actions.append(login, install);
+        login.id = 'account-' + id + '-login'; install.id = 'account-' + id + '-install'; actions.append(enable, login, install);
         const usage = el('div', null, 'usage-limits provider-usage'); usage.id = 'account-' + id + '-usage'; usage.hidden = true;
-        card.append(heading, detail, usage, actions); container.append(card); accountCards.set(id, {status:state, detail, login, install, refresh, usage});
+        card.append(heading, detail, usage, actions); container.append(card); accountCards.set(id, {status:state, detail, login, install, enable, refresh, usage});
       }
       const prerequisite = el('div', null, 'provider-account-prerequisite');
-      prerequisite.append(el('p', t('Claude Code·Antigravity는 앱 내 Linux 환경 설치 및 활성화가 필요합니다.'), 'muted'), btn(t('Linux 환경 설정'), openLinuxSettings));
+      prerequisite.append(el('p', t('Claude Code·Antigravity·OpenCode는 앱 내 Linux 환경 설치 및 활성화가 필요합니다.'), 'muted'), btn(t('Linux 환경 설정'), openLinuxSettings));
       container.append(prerequisite); renderAccounts();
     }
     function setupDialog(label) {

@@ -26,7 +26,7 @@ class AcpTransport {
     child.stdout.on('data', chunk => this._data(chunk));
     child.stdout.on('end', () => this._end());
     child.on('error', error => this._fail(error));
-    child.on('exit', (code, signal) => this._fail(new Error('ACP agent exited (' + (signal || code) + ')')));
+    child.on('close', (code, signal) => this._fail(new Error('ACP agent exited (' + (signal || code) + ')')));
   }
 
   _write(message) {
@@ -41,13 +41,32 @@ class AcpTransport {
     if (this.closed) return Promise.reject(this.failure || new Error('ACP connection is closed'));
     const id = 'mobile-acp-' + (++this.nextId);
     const timeoutMs = options.timeoutMs ?? this.requestTimeoutMs;
+    const signal = options.signal;
     return new Promise((resolve, reject) => {
-      const timer = Number.isFinite(timeoutMs) && timeoutMs > 0
-        ? setTimeout(() => { this.pending.delete(id); reject(new Error('ACP request timed out: ' + method)); }, timeoutMs)
-        : null;
-      this.pending.set(id, { resolve, reject, timer, method });
+      let timer = null;
+      let abort = null;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        if (signal && abort) signal.removeEventListener('abort', abort);
+      };
+      const fail = error => {
+        if (!this.pending.delete(id)) return;
+        cleanup();
+        reject(error);
+      };
+      abort = () => fail(new Error('ACP request cancelled: ' + method));
+      if (signal?.aborted) {
+        reject(new Error('ACP request cancelled: ' + method));
+        return;
+      }
+      if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+        timer = setTimeout(() => fail(new Error('ACP request timed out: ' + method)), timeoutMs);
+      }
+      this.pending.set(id, { resolve, reject, timer, method, cleanup });
+      if (signal) signal.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) { abort(); return; }
       try { this._write({ jsonrpc: '2.0', id, method, params }); }
-      catch (error) { this.pending.delete(id); if (timer) clearTimeout(timer); reject(error); }
+      catch (error) { fail(error); }
     });
   }
 
@@ -116,7 +135,7 @@ class AcpTransport {
     const key = String(message.id), pending = this.pending.get(key);
     if (!pending) return; // Late response to a timed-out request.
     this.pending.delete(key);
-    if (pending.timer) clearTimeout(pending.timer);
+    pending.cleanup?.();
     if (message.error && typeof message.error === 'object') {
       const error = new Error(String(message.error.message || 'ACP request failed'));
       error.code = message.error.code;
@@ -140,7 +159,7 @@ class AcpTransport {
     this.closed = true;
     this.failure = error instanceof Error ? error : new Error(String(error));
     for (const item of this.pending.values()) {
-      if (item.timer) clearTimeout(item.timer);
+      item.cleanup?.();
       item.reject(this.failure);
     }
     this.pending.clear();
