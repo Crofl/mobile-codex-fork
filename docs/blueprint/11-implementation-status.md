@@ -78,3 +78,13 @@ A provider remains `experimental` until its full applicable acceptance gate pass
 - GitHub Actions run #326 for PR #9 passed both jobs: `Fast UI and source checks` (npm UI/source tests, Python packaging/release tests and responsive browser layout checks) and `Build verified APK once` (Android debug/release assembly, Android unit tests, lint, Android-test assembly and project-transfer interoperability).
 - Signing, publication, and private test-release steps were skipped because this is not a trusted release workflow and no production signing key is configured.
 - Galaxy A71 / ARM64 PRoot provider acceptance was not run. It remains an outstanding release gate.
+
+
+## Secret vault and Engine diagnostic boundary — verification audit — 2026-12-11
+
+- Confirmed `SecretVault.get` checks `Files.size(source.toPath())` against the 1 MiB plaintext-derived encoded limit before `Files.readAllBytes`, then validates the allocated byte-array length again.
+- The repository contains `tests/secret-vault.test.cjs`, which statically asserts that the pre-allocation guard precedes `readAllBytes`, and `app/src/test/java/dev/mobilecodex/app/SecretVaultTest.java`, a JUnit test that creates an oversized ciphertext and asserts the exact pre-read size-guard error (so it fails if the code reaches the later format/Keystore path).
+- Reviewed the `Engine.java` `host.secret` RPC path: secret values are returned only through the internal RPC response to the agent service; that branch contains no logging or diagnostic-report call. `DiagnosticFailure.snapshot` emits fixed classifications rather than exception messages, and `DiagnosticFailureTest` checks that secret-like error messages are not serialized.
+- Added a regression assertion for this Engine/diagnostic boundary in `tests/secret-vault.test.cjs`.
+- The JUnit SecretVault test has been added but has not yet been executed in this session; Android Gradle CI is the required verification.
+- Android SDK / Gradle execution was not performed in this audit; Java/Robolectric tests and device behavior remain **not verified** until Android CI runs successfully.
