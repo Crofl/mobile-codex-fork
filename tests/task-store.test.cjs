@@ -206,8 +206,6 @@ test('oversized task history is archived without reading it into memory', () => 
 
 test('interrupted task recovery never calls a provider or replays a turn', async () => {
   const temp = tempStore();
-  let providerRunCalls = 0;
-  const provider = { run: async () => { providerRunCalls++; throw new Error('replay must never run'); } };
   try {
     const first = new TaskStore(temp.file);
     await first.create({ runId: 'run-no-replay', provider: 'opencode', prompt: 'DO NOT REPLAY' });
@@ -217,16 +215,14 @@ test('interrupted task recovery never calls a provider or replays a turn', async
     assert.equal(restarted.get('run-no-replay').state, 'recovering');
     assert.equal(restarted.get('run-no-replay').recovery.autoReplay, false);
     assert.match(restarted.get('run-no-replay').recovery.message, /No action was replayed/);
-    assert.equal(providerRunCalls, 0);
-    // Recovery is deliberately metadata-only: the recovery method has no provider
-    // reference or invocation path that could call provider.run().
+    // This is a source-level guard, not a runtime provider-spy test: TaskStore's
+    // recovery method has no provider dependency or invocation path.
     const source = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/rooms/task-store.cjs'), 'utf8');
     const start = source.indexOf('_recoverInterrupted()');
     const end = source.indexOf('\n  async create(', start);
     assert.ok(start >= 0 && end > start);
     assert.doesNotMatch(source.slice(start, end), /provider\s*\.\s*run\s*\(/);
     await assert.doesNotReject(async () => restarted.list());
-    assert.equal(providerRunCalls, 0);
   } finally { temp.cleanup(); }
 });
 
