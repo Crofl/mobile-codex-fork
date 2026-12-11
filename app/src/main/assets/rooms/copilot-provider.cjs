@@ -38,8 +38,10 @@ class CopilotProvider extends OpenCodeProvider {
   }
 
   // The local marker records a successful OAuth flow, not current token validity.
-  // Verify the official ACP session with /usage (an informational CLI command that
-  // does not invoke a model) before advertising the provider as ready.
+  // Verify the official ACP session with the documented /usage command before
+  // advertising the provider as ready. GitHub documents it as displaying session
+  // metrics, but does not explicitly guarantee that it is model-free. Copilot remains
+  // unavailable regardless until a hard $0 overage guard can be enforced.
   async probe() {
     await super.probe();
     if (this.cap.state !== 'ready') return this.cap;
