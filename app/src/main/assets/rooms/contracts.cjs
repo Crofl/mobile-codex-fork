@@ -5,7 +5,8 @@ const MODEL_BACKEND_CONTRACT_VERSION = 1;
 const AGENT_ADAPTER_METHODS = Object.freeze([
   'check', 'run', 'validate', 'end', 'setupStart', 'setupInput', 'setupStop', 'dispose',
 ]);
-const AGENT_STATES = new Set(['unchecked', 'install_required', 'login_required', 'unverified', 'ready', 'error']);
+const AGENT_STATES = new Set(['unchecked', 'install_required', 'login_required', 'unverified', 'ready', 'error', 'unavailable', 'unsupported']);
+const AGENT_STATE_ALIASES = Object.freeze({ missing: 'install_required' });
 const MODEL_FREE_STATES = new Set(['unknown', 'free', 'paid']);
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 
@@ -24,13 +25,15 @@ function assertAgentAdapter(adapter, id) {
 function normalizeAgentCapabilities(value) {
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{1,47}$/.test(value.id))
     throw new ContractError('agent-capability-invalid', 'Agent capability record has no valid provider ID.');
-  if (!AGENT_STATES.has(value.state)) throw new ContractError('agent-state-invalid', 'Agent capability state is not recognized.');
+  const state = AGENT_STATE_ALIASES[value.state] || value.state;
+  if (!AGENT_STATES.has(state)) throw new ContractError('agent-state-invalid', 'Agent capability state is not recognized.');
   const modes = Array.isArray(value.modes) ? [...new Set(value.modes.filter(mode => ['chat', 'read', 'write'].includes(mode)))] : ['chat', 'read', 'write'];
   const approvalModes = Array.isArray(value.approvalModes)
     ? [...new Set(value.approvalModes.filter(mode => ['ask', 'allow-all', 'auto-review'].includes(mode)))]
     : ['ask', 'allow-all'];
   return {
     ...value,
+    state,
     contractVersion: AGENT_CONTRACT_VERSION,
     name: String(value.name || value.id).slice(0, 100),
     models: Array.isArray(value.models) ? value.models.slice(0, 1000) : [],
