@@ -281,7 +281,27 @@ const {terminate,settleOnExit}=require('../app/src/main/assets/rooms/providers.c
 const posix=process.platform!=='win32';
 const node=(script)=>settleOnExit(spawn(process.execPath,['-e',script],{stdio:['pipe','pipe','pipe'],windowsHide:true,detached:posix}));
 const closed=child=>new Promise(resolve=>child.once('close',resolve));
-const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
+const alive=pid=>{
+ if(process.platform==='linux'){
+  try{
+   const stat=fs.readFileSync(`/proc/${pid}/stat`,'utf8');
+   const commandEnd=stat.lastIndexOf(')');
+   if(commandEnd>=0&&stat.slice(commandEnd+2,commandEnd+3)==='Z')return false;
+  }catch{}
+ }
+ try{process.kill(pid,0);return true;}catch{return false;}
+};
+
+test('alive reports a genuinely running child as alive, then reports it stopped after termination',{timeout:10000},async t=>{
+ const child=node(`process.stdin.resume();setInterval(()=>{},1000);console.log('ready');`);
+ t.after(async()=>{if(child.exitCode===null&&child.signalCode===null){await terminate(child,100);}});
+ await new Promise(resolve=>child.stdout.once('data',resolve));
+ assert.equal(alive(child.pid),true,'a live child must not be misclassified as a zombie');
+ const done=closed(child);
+ await terminate(child,100);await done;
+ assert.equal(alive(child.pid),false,'a terminated child must not be reported as alive');
+});
+
 test('stop closes stdin first, so a CLI that ignores SIGTERM still ends gracefully',{timeout:10000},async()=>{
  const child=node(`process.on('SIGTERM',()=>{});process.stdin.on('end',()=>process.exit(7));process.stdin.resume();console.log('ready');`);
  await new Promise(resolve=>child.stdout.once('data',resolve));

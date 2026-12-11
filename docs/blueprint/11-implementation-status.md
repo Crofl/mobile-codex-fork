@@ -78,3 +78,11 @@ A provider remains `experimental` until its full applicable acceptance gate pass
 - GitHub Actions run #326 for PR #9 passed both jobs: `Fast UI and source checks` (npm UI/source tests, Python packaging/release tests and responsive browser layout checks) and `Build verified APK once` (Android debug/release assembly, Android unit tests, lint, Android-test assembly and project-transfer interoperability).
 - Signing, publication, and private test-release steps were skipped because this is not a trusted release workflow and no production signing key is configured.
 - Galaxy A71 / ARM64 PRoot provider acceptance was not run. It remains an outstanding release gate.
+
+
+## Zombie-aware process termination test — PR task T2 — 2026-12-11
+
+- Updated the process-test helper `alive(pid)` to inspect Linux `/proc/<pid>/stat` and treat state `Z` as terminated; if procfs is unavailable (for example on macOS), it falls back to `process.kill(pid, 0)`.
+- Kept both existing process-group assertions intact and did not add a skip or relax their conditions.
+- Added a control test proving a genuinely running child is alive before termination and not alive after termination. The existing process-group tests continue to assert that a genuinely live grandchild cannot pass as stopped.
+- Validation for this task is pending the PR's GitHub Actions run. Android device acceptance is not applicable to this test-helper change and remains open for PR #3 overall.
