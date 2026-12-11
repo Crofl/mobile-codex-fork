@@ -10,7 +10,7 @@
   ];
   const EFFORTS = {none:'None', minimal:'Minimal', low:'Light', medium:'Medium', high:'High', xhigh:'Extra High', max:'Max', ultra:'Ultra'};
   const MODES = [{id:'chat', label:'대화만'}, {id:'read', label:'프로젝트 읽기'}, {id:'write', label:'프로젝트 수정'}];
-  const PROVIDER_STATE = {ready:'연결됨', missing:'CLI 설치 필요', login_required:'로그인 필요', unverified:'상태 확인 불가', unavailable:'실행 확인 필요', unsupported:'업데이트 필요', unchecked:'확인 전', installing:'설치 중…', login:'로그인 진행 중…'};
+  const PROVIDER_STATE = {ready:'연결됨', missing:'CLI 설치 필요', install_required:'CLI 설치 필요', login_required:'로그인 필요', unverified:'상태 확인 불가', unavailable:'실행 확인 필요', unsupported:'업데이트 필요', unchecked:'확인 전', installing:'설치 중…', login:'로그인 진행 중…'};
   window.MobileCodexAgents = { init({call, getState, toast, show, close, closeAddMenu, closeFilePanel, openAccounts, openLinuxSettings, usageGauge, usageTime, getCharacters, characterIcon, agentAvatar}) {
     const t = window.MobileCodexLocale?.t || (text => text);
     const $ = id => document.getElementById(id);
@@ -289,7 +289,7 @@
       ui.enable.disabled = progress.running;
       ui.login.hidden = experimental && !enabled;
       ui.install.hidden = experimental && !enabled;
-      ui.login.disabled = !progress.running && info.state === 'missing'; ui.install.disabled = progress.running;
+      ui.login.disabled = !progress.running && ['missing', 'install_required'].includes(info.state); ui.install.disabled = progress.running;
       ui.refresh.disabled = !!providerCheck || progress.running;
       ui.usage.replaceChildren(...usageRows(info).map(usageGauge)); ui.usage.hidden = !ui.usage.childElementCount;
     } }
