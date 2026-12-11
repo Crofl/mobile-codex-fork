@@ -9,6 +9,8 @@ const PATTERNS = Object.freeze([
   [/\bya29\.[0-9A-Za-z_-]{10,}/g, '[REDACTED_TOKEN]'],
   // GitHub personal, OAuth, user-to-server, server-to-server, refresh and fine-grained tokens.
   [/\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/g, '[REDACTED_TOKEN]'],
+  // GitHub HTTPS remotes can embed a password in URL user-info.
+  [/(\bhttps?:\/\/[^\s/@:]+:)[^\s/@]+(@(?:www\.)?github\.com\b)/gi, '$1[REDACTED]$2'],
   [/\bgsk_[A-Za-z0-9]{20,}/g, '[REDACTED_KEY]'],
   [/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, '[REDACTED_JWT]'],
   // JSON or key=value pairs holding a secret, quoted or not.

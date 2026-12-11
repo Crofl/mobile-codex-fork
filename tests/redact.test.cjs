@@ -58,3 +58,18 @@ test('short or ordinary words that resemble token prefixes are not redacted',()=
   const text='ghp_short gho is a word, use ghu_ prefix, github_pat_ alone';
   assert.equal(redact(text),text);
 });
+
+test('GitHub Authorization token syntax and HTTPS user-info credentials are removed',()=>{
+  const token='ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+  const header=redact('Authorization: token '+token);
+  assert.equal(header,'Authorization: token [REDACTED_TOKEN]');
+  assert.doesNotMatch(header,/ghp_/);
+  const remote=redact('fatal: https://user:token@github.com/Crofl/mobile-codex-fork.git');
+  assert.equal(remote,'fatal: https://user:[REDACTED]@github.com/Crofl/mobile-codex-fork.git');
+  assert.doesNotMatch(remote,/user:token@/);
+});
+
+test('GitHub credential redaction does not rewrite ordinary URLs or non-GitHub user-info',()=>{
+  const text='https://github.com/Crofl/mobile-codex-fork https://user:password@example.com/repo';
+  assert.equal(redact(text),text);
+});
