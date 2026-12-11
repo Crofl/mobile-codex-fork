@@ -35,6 +35,67 @@ test('agent capability normalization restricts states, modes and approval modes'
   assert.throws(() => normalizeAgentCapabilities({ id: 'bad', state: 'connected' }), { code: 'agent-state-invalid' });
 });
 
+test('capability sanitizer ignores accessors, cycles and unsupported object prototypes', () => {
+  let getterCalls = 0;
+  const nested = { label: 'public' };
+  nested.self = nested;
+  nested.createdAt = new Date(0);
+  Object.defineProperty(nested, 'hidden', {
+    enumerable: true,
+    get() { getterCalls++; return 'ACCESSOR_SECRET'; },
+  });
+  const models = [];
+  models.length = 1;
+  Object.defineProperty(models, '0', {
+    enumerable: true,
+    get() { getterCalls++; return { id: 'unsafe', apiKey: 'ARRAY_ACCESSOR_SECRET' }; },
+  });
+  const cap = normalizeAgentCapabilities({
+    id: 'opencode', name: 'OpenCode', state: 'ready',
+    metadata: nested, models,
+  });
+  assert.equal(getterCalls, 0);
+  assert.deepEqual(cap.metadata, { label: 'public' });
+  assert.deepEqual(cap.models, []);
+  assert.equal(JSON.stringify(cap).includes('ACCESSOR_SECRET'), false);
+});
+
+test('capability normalization removes credential fields recursively before public serialization', () => {
+  const value = normalizeAgentCapabilities({
+    id: 'model-api', name: 'Model API', state: 'ready', modes: ['chat'],
+    apiKey: 'TOP_LEVEL_API_KEY_SECRET',
+    accessToken: 'TOP_LEVEL_ACCESS_TOKEN_SECRET',
+    client_secret: 'TOP_LEVEL_CLIENT_SECRET',
+    profileId: 'profile-safe', auth: 'signed_in',
+    reason: 'Provider replied with Authorization: Bearer abcdefghijklmnop123',
+    metadata: {
+      authorization: 'Bearer nestedauthorizationsecret',
+      session: { refreshToken: 'NESTED_REFRESH_TOKEN_SECRET', note: 'github_pat_11ABCDEFG0123456789_abcdefghijklmnop' },
+      description: 'Safe capability metadata',
+    },
+    models: [{
+      id: 'openrouter::provider/model', label: 'Safe model label',
+      profileId: 'profile-safe', backendId: 'openrouter',
+      apiKey: 'MODEL_API_KEY_SECRET',
+      metadata: { credential: 'MODEL_CREDENTIAL_SECRET', note: 'gsk_abcdefghijklmnopqrstuvwxyz0123' },
+    }],
+  });
+  const serialized = JSON.stringify(value);
+  for (const secret of [
+    'TOP_LEVEL_API_KEY_SECRET', 'TOP_LEVEL_ACCESS_TOKEN_SECRET', 'TOP_LEVEL_CLIENT_SECRET',
+    'nestedauthorizationsecret', 'NESTED_REFRESH_TOKEN_SECRET',
+    'github_pat_11ABCDEFG0123456789_abcdefghijklmnop',
+    'MODEL_API_KEY_SECRET', 'MODEL_CREDENTIAL_SECRET', 'gsk_abcdefghijklmnopqrstuvwxyz0123',
+    'abcdefghijklmnop123',
+  ]) assert.equal(serialized.includes(secret), false, secret + ' must not cross the capability boundary');
+  assert.equal(value.profileId, 'profile-safe');
+  assert.equal(value.auth, 'signed_in');
+  assert.equal(value.models[0].label, 'Safe model label');
+  assert.equal(value.models[0].profileId, 'profile-safe');
+  assert.equal(value.models[0].backendId, 'openrouter');
+  assert.equal(value.reason, 'Provider replied with Authorization: Bearer [REDACTED]');
+});
+
 test('model descriptors preserve unknown entitlements and reject invalid model IDs', () => {
   const model = normalizeModelDescriptor({
     id: 'openrouter::provider/model', name: 'Model', contextWindow: 32000,
@@ -45,6 +106,24 @@ test('model descriptors preserve unknown entitlements and reject invalid model I
   assert.equal(model.freeStatus, 'unknown');
   assert.equal(model.contextWindow, 32000);
   assert.equal(normalizeModelDescriptor({ id: '../bad model' }), null);
+});
+
+test('model descriptor normalization strips credentials from metadata without losing public pricing', () => {
+  const value = normalizeModelDescriptor({
+    id: 'openrouter::provider/model', name: 'Model', contextWindow: 32000,
+    pricing: { prompt: '0.000001', completion: '0.000002' }, freeStatus: 'unknown',
+    profileId: 'profile-safe', backendId: 'openrouter',
+    apiKey: 'MODEL_DESCRIPTOR_API_KEY_SECRET',
+    metadata: { privateKey: 'PRIVATE_KEY_SECRET', description: 'Bearer zyxwvutsrqponmlk987' },
+  });
+  const serialized = JSON.stringify(value);
+  assert.equal(serialized.includes('MODEL_DESCRIPTOR_API_KEY_SECRET'), false);
+  assert.equal(serialized.includes('PRIVATE_KEY_SECRET'), false);
+  assert.equal(serialized.includes('zyxwvutsrqponmlk987'), false);
+  assert.equal(value.profileId, 'profile-safe');
+  assert.equal(value.backendId, 'openrouter');
+  assert.deepEqual(value.pricing, { prompt: '0.000001', completion: '0.000002' });
+  assert.equal(value.metadata.description, 'Bearer [REDACTED]');
 });
 
 test('permission decisions must be explicit booleans', () => {
