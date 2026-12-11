@@ -18,7 +18,8 @@ test('task lifecycle persists states and bounded event metadata without prompts 
     await store.create({
       runId: 'run-1', sessionId: 'chat-1', provider: 'opencode', memberId: 'agent-1',
       projectKey: 'project-1', mode: 'write', nativeSession: 'native-1',
-      resumeSupported: true, prompt: 'PRIVATE PROMPT must never be persisted',
+      resumeSupported: true, prompt: 'PRIVATE_PROMPT_SENTINEL must never be persisted',
+      delta: 'PRIVATE_DELTA_SENTINEL must never be persisted',
     });
     await store.transition('run-1', 'analyzing');
     await store.transition('run-1', 'running');
@@ -32,7 +33,8 @@ test('task lifecycle persists states and bounded event metadata without prompts 
     assert.equal(task.nativeSession, 'native-session-2');
     assert.deepEqual(task.events.map(event => event.kind), ['queued','analyzing','running','session','approval','tool','completed']);
     const saved = fs.readFileSync(temp.file, 'utf8');
-    assert.equal(saved.includes('PRIVATE PROMPT'), false);
+    assert.equal(saved.includes('PRIVATE_PROMPT_SENTINEL'), false);
+    assert.equal(saved.includes('PRIVATE_DELTA_SENTINEL'), false);
     assert.equal(saved.includes('PRIVATE'), false);
     assert.equal(fs.statSync(temp.file).mode & 0o077, 0);
   } finally { temp.cleanup(); }
@@ -198,6 +200,33 @@ test('oversized task history is archived without reading it into memory', () => 
     assert.ok(archive, 'oversized original history must be preserved');
     assert.equal(fs.statSync(path.join(temp.directory, archive)).size, 5 * 1024 * 1024);
     assert.ok(fs.statSync(temp.file).size < 1024);
+  } finally { temp.cleanup(); }
+});
+
+
+test('interrupted task recovery never calls a provider or replays a turn', async () => {
+  const temp = tempStore();
+  let providerRunCalls = 0;
+  const provider = { run: async () => { providerRunCalls++; throw new Error('replay must never run'); } };
+  try {
+    const first = new TaskStore(temp.file);
+    await first.create({ runId: 'run-no-replay', provider: 'opencode', prompt: 'DO NOT REPLAY' });
+    await first.transition('run-no-replay', 'analyzing');
+    await first.transition('run-no-replay', 'running');
+    const restarted = new TaskStore(temp.file);
+    assert.equal(restarted.get('run-no-replay').state, 'recovering');
+    assert.equal(restarted.get('run-no-replay').recovery.autoReplay, false);
+    assert.match(restarted.get('run-no-replay').recovery.message, /No action was replayed/);
+    assert.equal(providerRunCalls, 0);
+    // Recovery is deliberately metadata-only: the recovery method has no provider
+    // reference or invocation path that could call provider.run().
+    const source = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/rooms/task-store.cjs'), 'utf8');
+    const start = source.indexOf('_recoverInterrupted()');
+    const end = source.indexOf('\n  async create(', start);
+    assert.ok(start >= 0 && end > start);
+    assert.doesNotMatch(source.slice(start, end), /provider\s*\.\s*run\s*\(/);
+    await assert.doesNotReject(async () => restarted.list());
+    assert.equal(providerRunCalls, 0);
   } finally { temp.cleanup(); }
 });
 
