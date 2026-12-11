@@ -184,3 +184,16 @@ test('task store preserves corrupt and unsupported history while allowing safe s
     assert.ok(fs.readdirSync(temp.directory).filter(name => name.startsWith('tasks.json.corrupt-')).length >= 2);
   } finally { temp.cleanup(); }
 });
+
+
+test('recovery export revalidates the active project scope after the document picker returns', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../app/src/main/java/dev/mobilecodex/app/DocumentStore.java'), 'utf8');
+  const start = source.indexOf('public synchronized void exportRecovery(String id, Uri destination)');
+  const end = source.indexOf('\n    }', start);
+  assert.ok(start >= 0 && end > start, 'exportRecovery method must exist');
+  const method = source.slice(start, end);
+  assert.ok(method.includes('JSONObject meta = recoveryMetadata(id);'),
+    'export must re-check the currently selected workspace before reading a backup');
+  assert.ok(!method.includes('parse(dev.mobilecodex.app.core.Utf8Files.read(new File(backups, id + ".json").toPath()))'),
+    'export must not bypass recovery metadata scope validation');
+});

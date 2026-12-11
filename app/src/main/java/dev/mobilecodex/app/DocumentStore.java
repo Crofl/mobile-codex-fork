@@ -799,9 +799,10 @@ public final class DocumentStore {
     }
     /** Exports a backup to a fresh user-picked destination; never overwrites the source. */
     public synchronized void exportRecovery(String id, Uri destination) throws Exception {
-        if (!id.matches("[a-f0-9-]{36}")) throw new IOException(t("잘못된 복구 항목입니다."));
+        // The user may change projects while the system document picker is open.
+        // Revalidate the active workspace at export time, not only when the list was shown.
+        JSONObject meta = recoveryMetadata(id);
         byte[] data = Files.readAllBytes(new File(backups, id + ".bin").toPath());
-        JSONObject meta = parse(dev.mobilecodex.app.core.Utf8Files.read(new File(backups, id + ".json").toPath()));
         WorkspacePath.requireVersion(meta.getString("sha256"), data);
         try (OutputStream out = context.getContentResolver().openOutputStream(destination, "wt")) {
             if (out == null) throw new IOException(t("복구 사본을 내보낼 수 없습니다."));
