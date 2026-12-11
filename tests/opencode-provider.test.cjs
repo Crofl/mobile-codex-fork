@@ -71,8 +71,23 @@ test('OpenCode ACP grants only one-time relay access; Android relay owns mutatin
   const turn = { signal: new AbortController().signal, approve: async () => { approvalCalls++; return true; } };
   assert.equal(await provider.permissionHandler(request, turn), 'allow-once');
   assert.equal(approvalCalls, 0, 'ACP must not open a second Android approval dialog');
-  const persistentOnly = { ...request, options: [{ optionId: 'always', kind: 'allow_always' }] };
+  const persistentOnly = { ...request, options: [
+    { optionId: 'allow-always', kind: 'allow_always' },
+    { optionId: 'reject-always', kind: 'reject_always' },
+    { optionId: 'reject-session', kind: 'reject_session' },
+  ] };
   assert.equal(await provider.permissionHandler(persistentOnly, turn), null);
+  const decision = await provider.permissionHandler({
+    ...request, options: [
+      { optionId: 'reject-always', kind: 'reject_always' },
+      { optionId: 'allow-always', kind: 'allow_always' },
+      { optionId: 'allow-once', kind: 'allow_once' },
+      { optionId: 'reject-once', kind: 'reject_once' },
+    ],
+  }, turn);
+  assert.equal(decision, 'allow-once');
+  assert.ok(!/^reject_/.test(decision));
+  assert.notEqual(decision, 'allow-always');
   const aborted = new AbortController(); aborted.abort();
   assert.equal(await provider.permissionHandler(request, { ...turn, signal: aborted.signal }), null);
 });
