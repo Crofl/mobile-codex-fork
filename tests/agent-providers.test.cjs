@@ -281,13 +281,25 @@ const {terminate,settleOnExit}=require('../app/src/main/assets/rooms/providers.c
 const posix=process.platform!=='win32';
 const node=(script)=>settleOnExit(spawn(process.execPath,['-e',script],{stdio:['pipe','pipe','pipe'],windowsHide:true,detached:posix}));
 const closed=child=>new Promise(resolve=>child.once('close',resolve));
-const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
+const alive=pid=>{
+ try {
+  // Linux process.kill(pid, 0) also succeeds for zombies. Read the state
+  // field after the final ') ' because /proc comm may itself contain ')'.
+  const stat=fs.readFileSync(`/proc/${pid}/stat`,'utf8');
+  const close=stat.lastIndexOf(') ');
+  if(close>=0&&stat[close+2]==='Z')return false;
+ } catch(error) {
+  // /proc is unavailable on platforms such as macOS; retain kill(0).
+ }
+ try{process.kill(pid,0);return true;}catch{return false;}
+};
 test('stop closes stdin first, so a CLI that ignores SIGTERM still ends gracefully',{timeout:10000},async()=>{
  const child=node(`process.on('SIGTERM',()=>{});process.stdin.on('end',()=>process.exit(7));process.stdin.resume();console.log('ready');`);
  await new Promise(resolve=>child.stdout.once('data',resolve));
  const started=Date.now(),done=closed(child);await terminate(child);await done;
  assert.equal(child.exitCode,7);assert.ok(Date.now()-started<2500);
 });
+test('alive reports a genuinely running process as alive',()=>{assert.equal(alive(process.pid),true);});
 test('stop kills a SIGTERM-ignoring leader and the children holding its pipes',{timeout:15000,skip:!posix&&'process groups are POSIX-only'},async()=>{
  const child=node(String.raw`process.on('SIGTERM',()=>{});process.stdin.on('end',()=>{});process.stdin.resume();
   const kid=require('node:child_process').spawn(process.execPath,['-e','process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'],{stdio:['ignore','inherit','inherit']});
