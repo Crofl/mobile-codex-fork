@@ -1,11 +1,11 @@
-# Implementation Status — 2026-12-09
+# Implementation Status — 2026-12-11
 
 This is a living implementation ledger. The blueprint remains normative; this file records source progress and does not waive any phase acceptance gate.
 
 ## Current branch
 - Repository: `Crofl/mobile-codex-fork`
 - Branch: `feature/agentic-acp-integration`
-- Pull request: #3 (draft; CI and device acceptance pending)
+- Pull request: #3 (draft; automated CI passes, device acceptance pending)
 - Device target: Samsung Galaxy A71, ARM64, Android 10+
 - Policy: finish the planned source implementation and automated verification before the next device-install round. Device acceptance remains mandatory before release.
 
@@ -58,5 +58,13 @@ A provider remains `experimental` until its full applicable acceptance gate pass
 
 - PR #7 merged the pull-request checkout validation fix. The Android workflow now fetches the live target branch ref and verifies both parents of GitHub's synthetic merge commit against the current base SHA and exact PR head SHA.
 - The correction passed the full PR #7 workflow: responsive browser layouts, UI/source checks, Python packaging/release tests, Android build/checks and Android–desktop project-transfer interoperability.
-- PR #3 must be revalidated on a fresh pull-request workflow run against the merged checkout gate. The earlier failed run predates this correction and is not evidence of an application-test failure.
+- PR #3 was revalidated on a fresh pull-request workflow run after the checkout correction; the previous failed run predates that correction and is not evidence of an application-test failure.
 - Device acceptance on the Galaxy A71 remains outstanding; OpenCode stays experimental/disabled and Copilot stays unavailable until its documented billing and entitlement gates can be enforced.
+
+## Latest automated verification — 2026-12-11
+
+- PR #3 head `59b093b4080e1a05b4175555ab9611ee9413625707b71f89976068ceec72250c` passed both required checks: `Fast UI and source checks` and `Build verified APK once`.
+- The passing fast job includes UI logic, packaging/release tests and responsive browser layout checks. The passing Android job includes the Android build/check workflow and Android–desktop project-transfer interoperability.
+- The Android workflow's release-signing and publishing steps were skipped as intended: no production signing key is configured and this pull request is not a release.
+- Added a 1 MiB maximum secret-value size and a pre-allocation ciphertext file-size guard in `SecretVault.get`, with a regression test proving the guard precedes `readAllBytes`.
+- The CI pass establishes automated build/test status only. It does not replace on-device validation, provider acceptance, full security review, updater signature/rollback acceptance or release signing.
